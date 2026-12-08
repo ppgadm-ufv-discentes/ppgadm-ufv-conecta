@@ -120,7 +120,7 @@ export default async function CallReviewPage({ params, searchParams }: { params:
           <section className="section box">
             <h2 style={{ fontSize: "1.05rem" }}>Decisão</h2>
             <form action={setCallStatus} className="form">
-              <input type="hidden" name="id" value={c.id} />
+              <input type="hidden" name="recordId" value={c.id} />
               <div className="field">
                 <label htmlFor="note">Observação (opcional)</label>
                 <textarea id="note" name="note" rows={2} />

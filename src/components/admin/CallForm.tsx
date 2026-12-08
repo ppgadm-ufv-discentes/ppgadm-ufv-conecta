@@ -72,7 +72,7 @@ export function CallForm({
       <div ref={ref} tabIndex={-1} role="status" aria-live="polite">
         {state.message && <div className={`notice ${state.ok ? "notice-ok" : "notice-error"}`}>{state.message}</div>}
       </div>
-      {id && <input type="hidden" name="id" value={id} />}
+      {id && <input type="hidden" name="recordId" value={id} />}
       {fromSuggestion && <input type="hidden" name="fromSuggestion" value={fromSuggestion} />}
       {text("titleOriginal", "Título original", { required: true })}
       <div className="field">

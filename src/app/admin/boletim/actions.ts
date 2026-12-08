@@ -45,7 +45,7 @@ export async function sendNowAction(form: FormData) {
 export async function sendTestAction(form: FormData) {
   const user = await requirePermission("newsletter.manage");
   if (!emailConfigured()) redirect("/admin/boletim?erro=email");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   const [ed] = await db.select().from(newsletterEditions).where(eq(newsletterEditions.id, id));
   if (!ed) redirect("/admin/boletim");
   try {
@@ -60,7 +60,7 @@ export async function sendTestAction(form: FormData) {
 
 export async function deleteEditionAction(form: FormData) {
   const user = await requirePermission("newsletter.manage");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   await db.delete(newsletterEditions).where(and(eq(newsletterEditions.id, id), eq(newsletterEditions.status, "gerado")));
   await audit(user.id, "excluir_previa_boletim", "boletim", id);
   revalidatePath("/admin/boletim");

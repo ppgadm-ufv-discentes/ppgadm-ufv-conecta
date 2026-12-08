@@ -66,7 +66,7 @@ async function activeAdmins(exceptId: number) {
 
 export async function updateUserAction(form: FormData) {
   const admin = await requirePermission("users.manage");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   const role = String(form.get("role") ?? "");
   const active = form.get("active") === "on";
   const commissionId = Number(form.get("commissionId")) || null;
@@ -88,7 +88,7 @@ export async function updateUserAction(form: FormData) {
 
 export async function resetPasswordAction(_prev: UserFormState, form: FormData): Promise<UserFormState> {
   const admin = await requirePermission("users.manage");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   const [u] = await db.select().from(users).where(eq(users.id, id));
   if (!u) return { ok: false, message: "Usuário não encontrado.", errors: {} };
   const temp = temporaryPassword();

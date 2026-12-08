@@ -75,7 +75,7 @@ async function activate_(id: number) {
 
 export async function activateRulesetAction(form: FormData) {
   const user = await requirePermission("rules.manage");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   const [r] = await db.select({ id: rulesets.id }).from(rulesets).where(eq(rulesets.id, id));
   if (!r) redirect("/admin/classificacao");
   await activate_(id);
@@ -159,7 +159,7 @@ export async function importCancelAction(importId: number) {
 /** Remove uma importação substituída ou interrompida (as linhas de indicadores são apagadas junto). */
 export async function deleteImportAction(form: FormData) {
   const user = await requirePermission("indicators.import");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   const [imp] = await db.select().from(indicatorImports).where(eq(indicatorImports.id, id));
   if (!imp) redirect("/admin/classificacao");
   if (imp.status === "ativo") redirect("/admin/classificacao?erro=ativa#listas");

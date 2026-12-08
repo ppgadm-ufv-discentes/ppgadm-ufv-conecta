@@ -149,7 +149,7 @@ export default async function ClassificationAdminPage({ searchParams }: { search
                   <td>
                     {canImport && i.status !== "ativo" && (
                       <form action={deleteImportAction}>
-                        <input type="hidden" name="id" value={i.id} />
+                        <input type="hidden" name="recordId" value={i.id} />
                         <ConfirmSubmit message={`Excluir a importação ${i.base} #${i.id} e suas ${i.rowCount} linhas?`}>Excluir</ConfirmSubmit>
                       </form>
                     )}
@@ -199,7 +199,7 @@ export default async function ClassificationAdminPage({ searchParams }: { search
                       <strong>Em uso</strong>
                     ) : canRules ? (
                       <form action={activateRulesetAction}>
-                        <input type="hidden" name="id" value={r.id} />
+                        <input type="hidden" name="recordId" value={r.id} />
                         <ConfirmSubmit className="btn btn-quiet btn-small" message="Ativar esta versão das regras e recalcular todas as classificações?">
                           Ativar
                         </ConfirmSubmit>

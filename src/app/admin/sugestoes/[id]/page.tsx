@@ -122,7 +122,7 @@ export default async function SuggestionPage({ params, searchParams }: { params:
           <section className="section box">
             <h2 style={{ fontSize: "1.05rem" }}>Outras decisões</h2>
             <form action={reviewSuggestion} className="form">
-              <input type="hidden" name="id" value={s.id} />
+              <input type="hidden" name="recordId" value={s.id} />
               <div className="field">
                 <label htmlFor="note">Observação interna</label>
                 <textarea id="note" name="note" rows={2} defaultValue={s.reviewNote ?? ""} />
@@ -155,7 +155,7 @@ export default async function SuggestionPage({ params, searchParams }: { params:
 
           <section className="section">
             <form action={deleteSuggestion}>
-              <input type="hidden" name="id" value={s.id} />
+              <input type="hidden" name="recordId" value={s.id} />
               <ConfirmSubmit message="Excluir definitivamente esta sugestão e os dados de quem a enviou? Esta ação não pode ser desfeita.">Excluir definitivamente</ConfirmSubmit>
             </form>
             <p className="small muted">Use para pedidos de exclusão de dados (LGPD) ou mensagens indevidas.</p>

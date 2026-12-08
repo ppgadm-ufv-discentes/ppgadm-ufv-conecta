@@ -16,7 +16,7 @@ const DATE_FIELDS = ["submissionDeadline", "resultsDate", "registrationDeadline"
 /** Aplica as datas detectadas (após conferência humana no site oficial) e, opcionalmente, confirma o congresso. */
 export async function applyDetectedDates(form: FormData) {
   const user = await requirePermission("radar.review");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   const [c] = await db.select().from(congresses).where(eq(congresses.id, id));
   if (!c) redirect("/admin/congressos");
   const detected = c.detected ?? {};
@@ -43,7 +43,7 @@ export async function applyDetectedDates(form: FormData) {
 /** Executa o monitoramento apenas desta fonte, em segundo plano. */
 export async function runSourceNow(form: FormData) {
   const user = await requirePermission("monitor.run");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   after(async () => {
     try {
       await runMonitor({ trigger: "manual", userId: user.id, sourceIds: [id] });
@@ -58,7 +58,7 @@ export async function runSourceNow(form: FormData) {
 /** Atualiza metadados do periódico em fontes abertas (OpenAlex/DOAJ/Crossref), sem sobrescrever edições manuais. */
 export async function refreshJournal(form: FormData) {
   const user = await requirePermission("radar.review");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   let msg = "ok";
   try {
     const r = await enrichJournal(id);

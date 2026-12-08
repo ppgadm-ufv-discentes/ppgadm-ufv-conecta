@@ -89,7 +89,7 @@ export function ResetPasswordForm({ id, name }: { id: number; name: string }) {
         if (!window.confirm(`Gerar nova senha temporária para ${name}? A senha atual deixará de funcionar.`)) ev.preventDefault();
       }}
     >
-      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="recordId" value={id} />
       <button className="btn btn-quiet btn-small" type="submit" disabled={pending}>
         {pending ? "Gerando…" : "Redefinir senha"}
       </button>

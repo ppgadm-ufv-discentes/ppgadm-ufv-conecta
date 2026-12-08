@@ -1,5 +1,9 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { normalizePostgresUrl } from "@/db";
+import { callBaselineValues, callFormDataFrom, callToFormValues, readCallForm } from "@/lib/admin/call-form-data";
+import { changedFields } from "@/lib/admin/changes";
 import { can } from "@/lib/auth/permissions";
 import { validatePasswordStrength } from "@/lib/auth/password";
 import { toCsv } from "@/lib/backup";
@@ -160,6 +164,71 @@ describe("permissões", () => {
   it("perfil desconhecido não tem acesso", () => {
     expect(can("hacker", "content.draft")).toBe(false);
     expect(can(null, "content.draft")).toBe(false);
+  });
+});
+
+describe("formulários", () => {
+  it("nenhum campo usa nome que sobrescreve propriedades do <form> (ex.: id)", () => {
+    // Com <input name="id">, form.id devolve o campo em vez do atributo id do formulário. O React usa form.id
+    // ao incluir o botão clicado (name/value) nos dados enviados e, com isso, o valor do botão se perdia —
+    // os botões "Descartar", "Arquivar", "Rejeitar" etc. não tinham efeito.
+    const forbidden = /\bname=["{]+(id|action|method|target|submit|reset|elements|length|encoding|enctype)["}]/;
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (/\.tsx$/.test(entry.name)) {
+          fs.readFileSync(full, "utf8")
+            .split("\n")
+            .forEach((line, i) => forbidden.test(line) && offenders.push(`${path.relative(process.cwd(), full)}:${i + 1}`));
+        }
+      }
+    };
+    walk(path.join(process.cwd(), "src"));
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("detecção de campos alterados no painel", () => {
+  const saved = { titleOriginal: "Chamada X", areas: ["estrategia", "administracao"], themes: ["a", "b"], deadline: null as string | null };
+  it("salvar sem mudanças não altera nada, mesmo com áreas em outra ordem", () => {
+    expect(changedFields({ ...saved, areas: ["administracao", "estrategia"] }, saved, ["areas"])).toEqual([]);
+  });
+  it("detecta mudanças reais", () => {
+    expect(changedFields({ ...saved, areas: ["administracao"], deadline: "2027-03-01" }, saved, ["areas"])).toEqual(["areas", "deadline"]);
+  });
+  it("ordem continua importando nas listas que não são conjuntos", () => {
+    expect(changedFields({ ...saved, themes: ["b", "a"] }, saved, ["areas"])).toEqual(["themes"]);
+  });
+  it("chamada coletada (temas com vírgula, áreas fora de ordem) salva sem mudanças não trava nada", () => {
+    const stored = {
+      titleOriginal: "Chamada para edição especial: Soberania Digital",
+      summaryPt: "Primeiro parágrafo.\nSegundo parágrafo.",
+      callType: "edicao_especial",
+      scope: null,
+      languages: ["pt", "en"],
+      openingDate: null,
+      deadline: "2027-03-31",
+      publicationYear: null,
+      callUrl: "https://revista.exemplo.br/announcement/view/64",
+      submissionUrl: null,
+      apcStatus: "nao_informado",
+      apcDetails: null,
+      themes: ["Qual conceito de soberania digital, útil na prática, deve ser articulado?", "Capacidades estatais"],
+      areas: ["estrategia", "administracao-publica", "administracao"],
+      journalId: 3,
+    };
+    // O que o navegador envia ao salvar sem mexer em nada: os campos do formulário, com as áreas na ordem do catálogo
+    const fd = callFormDataFrom(callToFormValues(stored));
+    fd.delete("areas");
+    for (const a of ["administracao", "administracao-publica", "estrategia"]) fd.append("areas", a);
+    fd.set("summaryPt", "Primeiro parágrafo.\r\nSegundo parágrafo.");
+    const { values } = readCallForm(fd);
+    expect(changedFields(values, callBaselineValues(stored), ["areas"])).toEqual([]);
+    // Uma alteração real continua detectada
+    fd.set("deadline", "2027-04-30");
+    expect(changedFields(readCallForm(fd).values, callBaselineValues(stored), ["areas"])).toEqual(["deadline"]);
   });
 });
 

@@ -12,7 +12,7 @@ const STATUSES = new Set(["pendente", "aprovada", "rejeitada"]);
 /** Define a situação de uma sugestão (rejeitar, reabrir, ou marcar como tratada). */
 export async function reviewSuggestion(form: FormData) {
   const user = await requirePermission("suggestions.review");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   const status = String(form.get("status") ?? "");
   if (!Number.isInteger(id) || !STATUSES.has(status)) redirect("/admin/sugestoes");
   const note = String(form.get("note") ?? "").trim().slice(0, 1000) || null;
@@ -28,7 +28,7 @@ export async function reviewSuggestion(form: FormData) {
 /** Exclusão definitiva (ex.: pedido do titular dos dados, spam). */
 export async function deleteSuggestion(form: FormData) {
   const user = await requirePermission("suggestions.review");
-  const id = Number(form.get("id"));
+  const id = Number(form.get("recordId"));
   if (!Number.isInteger(id)) redirect("/admin/sugestoes");
   await db.delete(suggestions).where(eq(suggestions.id, id));
   await audit(user.id, "excluir", "sugestoes", id);

@@ -71,7 +71,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               </div>
               <div className="admin-actions" style={{ alignItems: "flex-end" }}>
                 <form action={updateUserAction} className="admin-filter" style={{ margin: 0 }}>
-                  <input type="hidden" name="id" value={u.id} />
+                  <input type="hidden" name="recordId" value={u.id} />
                   <div className="field">
                     <label htmlFor={`role-${u.id}`}>Perfil</label>
                     <select id={`role-${u.id}`} name="role" defaultValue={u.role}>

@@ -134,7 +134,7 @@ export default async function NewsletterAdminPage({ searchParams }: { searchPara
                     <div className="admin-actions">
                       {mail && (
                         <form action={sendTestAction}>
-                          <input type="hidden" name="id" value={e.id} />
+                          <input type="hidden" name="recordId" value={e.id} />
                           <button className="btn btn-quiet btn-small" type="submit" title={`Envia somente para ${user.email}`}>
                             Teste para mim
                           </button>
@@ -142,7 +142,7 @@ export default async function NewsletterAdminPage({ searchParams }: { searchPara
                       )}
                       {e.status === "gerado" && (
                         <form action={deleteEditionAction}>
-                          <input type="hidden" name="id" value={e.id} />
+                          <input type="hidden" name="recordId" value={e.id} />
                           <ConfirmSubmit message="Excluir esta prévia?">Excluir</ConfirmSubmit>
                         </form>
                       )}

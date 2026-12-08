@@ -129,7 +129,7 @@ function CongressDetected({ row, id, canReview }: { row: Record<string, unknown>
         </p>
       ) : (
         <form action={applyDetectedDates}>
-          <input type="hidden" name="id" value={id} />
+          <input type="hidden" name="recordId" value={id} />
           <p className="small">Confira cada trecho no site oficial antes de aplicar. Detecção em {row.detectedAt ? formatDateTime(row.detectedAt as Date) : "data não registrada"}.</p>
           <div className="table-wrap">
             <table className="data-table">
@@ -213,7 +213,7 @@ async function SourcePanel({ row, id, canRun }: { row: Record<string, unknown>; 
       )}
       {canRun && (
         <form action={runSourceNow} style={{ marginTop: "0.6rem" }}>
-          <input type="hidden" name="id" value={id} />
+          <input type="hidden" name="recordId" value={id} />
           <button className="btn btn-secondary btn-small" type="submit">
             Verificar esta fonte agora
           </button>
@@ -233,7 +233,7 @@ async function JournalPanel({ id }: { id: number }) {
         {cls ? ` (calculado em ${formatDateTime(cls.computedAt)})` : ""}. <Link href={`/oportunidades/periodicos/${id}`}>Ver evidências na página pública</Link>.
       </p>
       <form action={refreshJournal}>
-        <input type="hidden" name="id" value={id} />
+        <input type="hidden" name="recordId" value={id} />
         <button className="btn btn-secondary btn-small" type="submit">
           Consultar OpenAlex, DOAJ e Crossref
         </button>
