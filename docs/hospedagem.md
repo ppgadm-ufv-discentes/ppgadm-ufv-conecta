@@ -88,8 +88,8 @@ Teste em *Actions › Monitoramento (agendador) › Run workflow*. A resposta mo
 2. *Create cronjob*:
    - **URL:** `https://seu-endereco/api/cron/tick?async=1`
    - **Execution schedule:** a cada hora (por exemplo, minuto 37, para não coincidir com o GitHub).
-   - **Advanced › Request method:** `POST`.
-   - **Advanced › Headers:** `Authorization` = `Bearer <CRON_SECRET>`.
+   - **Método:** pode ficar o padrão (GET); a rota aceita GET e POST.
+   - **Advanced › Headers:** `Authorization` = `Bearer <CRON_SECRET>` (a palavra `Bearer`, um espaço e a chave).
 3. Salve e use *Test run*: a resposta deve ser `202` com `"accepted": true`.
 
 O parâmetro `?async=1` faz o portal responder imediatamente e continuar a busca em segundo plano, porque o cron-job.org encerra a conexão em poucos segundos. Para o boletim, crie mais dois trabalhos: `…/api/cron/boletim?periodo=semanal&async=1` (segundas, 7h10) e `…/api/cron/boletim?periodo=mensal&async=1` (dia 1º, 7h20). Assinantes nunca recebem a mesma edição duas vezes, mesmo com dois agendadores.
