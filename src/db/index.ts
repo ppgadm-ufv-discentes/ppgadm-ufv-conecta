@@ -67,6 +67,29 @@ function acquirePgliteLock(dir: string) {
   return release;
 }
 
+/**
+ * Parâmetros que só o libpq entende. O driver postgres.js repassaria esses nomes ao servidor como
+ * configurações de sessão (e o servidor recusaria a conexão). O Neon, por exemplo, inclui
+ * `channel_binding=require` na connection string padrão. A conexão continua criptografada por `sslmode`.
+ */
+const LIBPQ_ONLY_PARAMS = ["channel_binding", "gssencmode", "krbsrvname", "requirepeer", "passfile"];
+
+export function normalizePostgresUrl(url: string): string {
+  const q = url.indexOf("?");
+  if (q < 0) return url;
+  const params = new URLSearchParams(url.slice(q + 1));
+  let changed = false;
+  for (const name of LIBPQ_ONLY_PARAMS) {
+    if (params.has(name)) {
+      params.delete(name);
+      changed = true;
+    }
+  }
+  if (!changed) return url;
+  const rest = params.toString();
+  return rest ? `${url.slice(0, q)}?${rest}` : url.slice(0, q);
+}
+
 export function createDatabase(url = resolveDatabaseUrl()): Holder {
   if (url.startsWith("pglite:")) {
     const target = url.slice("pglite:".length);
@@ -91,7 +114,7 @@ export function createDatabase(url = resolveDatabaseUrl()): Holder {
       },
     };
   }
-  const sqlClient = postgres(url, {
+  const sqlClient = postgres(normalizePostgresUrl(url), {
     max: Number(process.env.DATABASE_POOL_MAX ?? 5),
     // Poolers em modo transação (Supabase :6543, Neon "-pooler", pgbouncer) não suportam prepared statements.
     // Detectado pelo endereço; DATABASE_PREPARE=false força a desativação em outros poolers.

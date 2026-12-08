@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { normalizePostgresUrl } from "@/db";
 import { can } from "@/lib/auth/permissions";
 import { validatePasswordStrength } from "@/lib/auth/password";
 import { toCsv } from "@/lib/backup";
@@ -159,5 +160,19 @@ describe("permissões", () => {
   it("perfil desconhecido não tem acesso", () => {
     expect(can("hacker", "content.draft")).toBe(false);
     expect(can(null, "content.draft")).toBe(false);
+  });
+});
+
+describe("connection string do PostgreSQL", () => {
+  it("remove parâmetros que só o libpq entende (ex.: channel_binding do Neon)", () => {
+    expect(normalizePostgresUrl("postgresql://u:p@ep-x-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require")).toBe(
+      "postgresql://u:p@ep-x-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require",
+    );
+    expect(normalizePostgresUrl("postgres://u:p@h/db?channel_binding=require")).toBe("postgres://u:p@h/db");
+  });
+  it("não altera endereços sem esses parâmetros", () => {
+    const url = "postgres://u:p%40ss@h:6543/db?sslmode=require";
+    expect(normalizePostgresUrl(url)).toBe(url);
+    expect(normalizePostgresUrl("postgres://u:p@h/db")).toBe("postgres://u:p@h/db");
   });
 });
