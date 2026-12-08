@@ -1,0 +1,27 @@
+# dependências e ferramentas locais
+node_modules/
+.tools/
+
+# build
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# dados locais (PGlite), backups e uploads
+data/
+backups/
+*.dump
+*.sql.gz
+*.enc
+
+# credenciais — NUNCA versionar
+.env
+.env.local
+.env.*.local
+
+# sistema
+.DS_Store
+Thumbs.db
+npm-debug.log*
+coverage/

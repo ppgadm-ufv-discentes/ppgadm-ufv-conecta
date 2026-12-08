@@ -1,0 +1,61 @@
+# Backup diário criptografado do banco de dados.
+#
+# Gera um JSON completo (inclusive contas, para permitir restauração), criptografa com
+# AES-256 (openssl, chave derivada por PBKDF2) e guarda como artefato do GitHub por 30 dias.
+# Sem BACKUP_PASSPHRASE o job falha: backups NUNCA são guardados sem criptografia.
+#
+# Configuração (Settings > Secrets and variables > Actions):
+#   secrets.DATABASE_URL       — conexão direta com o PostgreSQL de produção
+#   secrets.BACKUP_PASSPHRASE  — frase longa; guarde-a também fora do GitHub (sem ela, o backup é ilegível)
+#
+# Para restaurar:
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in backup.json.enc -out backup.json
+#   npm run restore -- backup.json
+name: Backup diário
+
+on:
+  schedule:
+    - cron: "30 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Verificar configuração
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::error::Defina secrets.DATABASE_URL e secrets.BACKUP_PASSPHRASE."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Exportar e criptografar
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          umask 077
+          STAMP=$(date -u +%Y-%m-%dT%H-%M)
+          npm run backup -- --out "$RUNNER_TEMP/backup.json" --with-secrets
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in "$RUNNER_TEMP/backup.json" -out "backup-$STAMP.json.enc" -pass env:BACKUP_PASSPHRASE
+          shred -u "$RUNNER_TEMP/backup.json" || rm -f "$RUNNER_TEMP/backup.json"
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-${{ env.STAMP }}
+          path: backup-*.json.enc
+          retention-days: 30
+          if-no-files-found: error

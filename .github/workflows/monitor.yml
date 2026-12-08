@@ -1,0 +1,77 @@
+# Agendador das buscas automáticas.
+#
+# Roda a cada hora e chama /api/cron/tick. O próprio portal decide se há horário programado
+# pendente (por padrão 6h, 12h e 18h de Brasília, ajustáveis no painel). Assim, atrasos do
+# agendador do GitHub (comuns em horários cheios) não fazem perder execuções.
+#
+# Configuração no GitHub (Settings > Secrets and variables > Actions):
+#   secrets.CRON_SECRET  — mesmo valor da variável CRON_SECRET do servidor (16+ caracteres)
+#   vars.SITE_URL        — endereço público do portal, ex.: https://ppgadm-conecta.exemplo.br
+#
+# Modo alternativo (sem limite de tempo da hospedagem): defina vars.MONITOR_MODE = "direct" e
+# secrets.DATABASE_URL; a busca roda aqui mesmo, no executor do GitHub, conectada ao banco.
+#
+# Atenção: o GitHub desativa agendamentos de repositórios sem atividade por 60 dias.
+# Veja docs/hospedagem.md (alternativa: cron-job.org chamando a mesma URL).
+name: Monitoramento (agendador)
+
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tick-http:
+    if: ${{ vars.MONITOR_MODE != 'direct' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verificar configuração
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::Defina vars.SITE_URL e secrets.CRON_SECRET no repositório."
+            exit 1
+          fi
+      - name: Chamar /api/cron/tick
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail-with-body --silent --show-error --retry 3 --retry-delay 20 --max-time 320 \
+            -X POST -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${SITE_URL%/}/api/cron/tick"
+
+  tick-direct:
+    if: ${{ vars.MONITOR_MODE == 'direct' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Executar horário pendente
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SITE_URL: ${{ vars.SITE_URL }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+          MONITOR_CONTACT_EMAIL: ${{ vars.MONITOR_CONTACT_EMAIL }}
+          EMAIL_PROVIDER: ${{ vars.EMAIL_PROVIDER }}
+          EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          NOTIFY_EMAIL: ${{ vars.NOTIFY_EMAIL }}
+          MONITOR_TIME_BUDGET_MS: "2700000"
+        run: npm run monitor:tick

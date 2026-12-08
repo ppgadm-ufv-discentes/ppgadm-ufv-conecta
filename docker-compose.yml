@@ -1,0 +1,55 @@
+# Instalação completa em servidor próprio (ex.: máquina virtual da UFV):
+#   cp .env.example .env   (preencha CRON_SECRET, SESSION_SECRET, SITE_URL, POSTGRES_PASSWORD…)
+#   docker compose up -d --build
+#   docker compose run --rm app node_modules/.bin/tsx scripts/migrate.ts
+#   docker compose run --rm app node_modules/.bin/tsx scripts/seed.ts
+#   docker compose run --rm app node_modules/.bin/tsx scripts/create-admin.ts --email voce@ufv.br --name "Seu Nome"
+#
+# O serviço "agendador" dispara as buscas (a cada 15 min, o portal decide se há horário pendente),
+# o boletim (segundas e dia 1º) e um backup diário criptografado em ./backups.
+# Coloque um proxy reverso com HTTPS (Caddy, Nginx) na frente da porta 3000.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ppgadm
+      POSTGRES_USER: ppgadm
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ppgadm -d ppgadm"]
+      interval: 10s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://ppgadm:${POSTGRES_PASSWORD}@db:5432/ppgadm
+      DATABASE_POOL_MAX: "10"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+  agendador:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      CRON_SECRET: ${CRON_SECRET:?defina CRON_SECRET no .env}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:-}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./deploy/agendador.sh:/agendador.sh:ro
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "/agendador.sh"]
+
+volumes:
+  pgdata:

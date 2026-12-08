@@ -1,0 +1,62 @@
+{
+  "name": "ppgadm-ufv-conecta",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PPGADM UFV Conecta — portal de integração acadêmica e científica da comunidade do PPGADM/UFV (iniciativa da representação discente).",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.18"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx scripts/migrate.ts",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:seed:demo": "tsx scripts/seed.ts --demo",
+    "db:clear-demo": "tsx scripts/clear-demo.ts",
+    "db:setup": "tsx scripts/migrate.ts && tsx scripts/seed.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
+    "monitor": "tsx scripts/monitor.ts",
+    "monitor:tick": "tsx scripts/monitor.ts --tick",
+    "monitor:source": "tsx scripts/monitor.ts --source",
+    "monitor:report": "tsx scripts/monitor-report.ts",
+    "monitor:test-url": "tsx scripts/test-url.ts",
+    "newsletter": "tsx scripts/newsletter.ts",
+    "indicators:import": "tsx scripts/import-indicators.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@date-fns/tz": "^1.2.0",
+    "@electric-sql/pglite": "^0.3.4",
+    "bcryptjs": "^3.0.2",
+    "cheerio": "^1.1.0",
+    "date-fns": "^4.1.0",
+    "drizzle-orm": "^0.44.2",
+    "next": "^15.5.0",
+    "nodemailer": "^7.0.5",
+    "papaparse": "^5.5.3",
+    "pdf-lib": "^1.17.1",
+    "postgres": "^3.4.7",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/nodemailer": "^6.4.17",
+    "@types/papaparse": "^5.3.16",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "drizzle-kit": "^0.31.4",
+    "tsx": "^4.20.3",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

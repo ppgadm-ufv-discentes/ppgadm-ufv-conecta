@@ -1,0 +1,49 @@
+# Boletim "PPGADM em Agenda".
+#   Semanal: segundas-feiras, 7h de Brasília (10h UTC)
+#   Mensal:  dia 1º de cada mês, 7h de Brasília
+# O envio só acontece se o servidor tiver um serviço de e-mail configurado; caso contrário,
+# a edição é gerada e publicada no site com a situação "envio desativado".
+name: Boletim PPGADM em Agenda
+
+on:
+  schedule:
+    - cron: "0 10 * * 1"
+    - cron: "0 10 1 * *"
+  workflow_dispatch:
+    inputs:
+      periodo:
+        description: "Periodicidade"
+        type: choice
+        options: [semanal, mensal]
+        default: semanal
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Definir periodicidade
+        id: p
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "periodo=${{ inputs.periodo }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "0 10 1 * *" ]; then
+            echo "periodo=mensal" >> "$GITHUB_OUTPUT"
+          else
+            echo "periodo=semanal" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Gerar e enviar
+        env:
+          SITE_URL: ${{ vars.SITE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SITE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::Defina vars.SITE_URL e secrets.CRON_SECRET no repositório."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error --max-time 320 \
+            -X POST -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${SITE_URL%/}/api/cron/boletim?periodo=${{ steps.p.outputs.periodo }}"

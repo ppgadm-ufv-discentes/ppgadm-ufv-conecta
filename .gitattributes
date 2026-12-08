@@ -1,0 +1,4 @@
+# Scripts de shell e workflows precisam de quebras de linha LF (mesmo se clonados no Windows)
+*.sh text eol=lf
+*.yml text eol=lf
+Dockerfile text eol=lf
