@@ -122,4 +122,19 @@ describe("datas de congressos", () => {
   it("não inventa datas sem ano", () => {
     expect(detectCongressDates("Submissões em breve. Evento em setembro.")).toEqual({});
   });
+
+  it("lê listas de dias como período e ignora a data de versão do edital (páginas da ANPAD)", () => {
+    const d = detectCongressDates(
+      "APRESENTAÇÃO O XI Encontro de Marketing da ANPAD - EMA 2027 será realizado nos dias 11, 12 e 13 de maio de 2027, em São Paulo - SP. Clique aqui para acessar a Chamada de Trabalhos - V. 27/11/2026 ANPAD - Associação Nacional",
+    );
+    expect(d.startDate?.date).toBe("2027-05-11");
+    expect(d.endDate?.date).toBe("2027-05-13");
+    expect(d.submissionDeadline).toBeUndefined();
+  });
+
+  it("lista de dias em inglês", () => {
+    const d = detectCongressDates("The conference will be held on 7, 8 and 9 July 2027 in Lisbon.");
+    expect(d.startDate?.date).toBe("2027-07-07");
+    expect(d.endDate?.date).toBe("2027-07-09");
+  });
 });

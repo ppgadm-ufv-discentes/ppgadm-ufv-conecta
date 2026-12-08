@@ -23,6 +23,9 @@ const LABELS: Record<Exclude<CongressField, "endDate">, RegExp> = {
 
 export type DetectedDates = Partial<Record<CongressField, { date: string; snippet: string }>>;
 
+/** Marcas que indicam data de versão, atualização ou publicação do próprio documento. */
+const VERSION_MARK = /(\bv\.|\bversao\b|\bversion\b|\bver\.|atualizad[oa] em|updated on|last updated|publicad[oa] em|published on|posted on|revisad[oa] em)\s*:?\s*(de\s+)?$/;
+
 /**
  * Atribui a cada data (ou período) o rótulo MAIS PRÓXIMO que a antecede, considerando apenas o texto
  * desde a data anterior. Rótulos seguidos de um ano (data não reconhecida, como "Late March 2027")
@@ -36,6 +39,11 @@ export function detectCongressDates(text: string): DetectedDates {
 
   let prevEnd = 0;
   for (const span of spans) {
+    // Data da versão/atualização do documento ("Chamada de Trabalhos - V. 27/11/2026"), não um prazo do evento
+    if (VERSION_MARK.test(folded.slice(Math.max(0, span.index - 30), span.index))) {
+      prevEnd = span.index + span.length;
+      continue;
+    }
     const segStart = Math.max(prevEnd, span.index - 140);
     const seg = folded.slice(segStart, span.index);
     prevEnd = span.index + span.length;

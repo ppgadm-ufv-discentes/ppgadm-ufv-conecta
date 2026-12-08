@@ -212,6 +212,11 @@ export function findDateSpans(text: string): DateSpan[] {
   const conn = "\\s*(?:-|–|—|to|a|al|e|ate|until)\\s*";
   const M = MONTH_RE;
   const patterns: { re: RegExp; build: (m: RegExpMatchArray) => [string | null, string | null] }[] = [
+    // Lista de dias: "11, 12 e 13 de maio de 2027" | "11, 12 and 13 May 2027" (vale do primeiro ao último dia)
+    {
+      re: new RegExp(`\\b(\\d{1,2})${ord}(?:\\s*,\\s*\\d{1,2}${ord})+\\s*,?\\s*(?:e|and|y|&)\\s*(\\d{1,2})${ord}\\s+(?:de\\s+|of\\s+)?${M}\\s*(?:de\\s+|del\\s+|,\\s*)?(20\\d{2})\\b`, "g"),
+      build: (m) => [valid(+m[4], MONTHS[m[3]], +m[1]), valid(+m[4], MONTHS[m[3]], +m[2])],
+    },
     // 30 July – 3 August 2027 | 30 de julho a 2 de agosto de 2027 | 30 de julio al 3 de agosto de 2027
     {
       re: new RegExp(`\\b(\\d{1,2})${ord}\\s+(?:de\\s+)?${M}${conn}(\\d{1,2})${ord}\\s+(?:de\\s+)?${M}\\s*(?:de\\s+|del\\s+|,\\s*)?(20\\d{2})\\b`, "g"),
