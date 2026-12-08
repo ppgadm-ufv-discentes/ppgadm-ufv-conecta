@@ -54,6 +54,8 @@ Escolha um cenário:
 
 Pontos de atenção na Vercel:
 
+- **Região.** O arquivo `vercel.json` fixa as funções em São Paulo (`gru1`), perto de um banco criado na região `sa-east-1`. Se o banco estiver em outra região, troque o valor (por exemplo, `iad1` para AWS US East) — banco e aplicação longe um do outro deixam cada página mais lenta.
+
 - **Termos do plano gratuito (Hobby).** O plano Hobby é destinado a uso pessoal e não comercial. O portal não tem fins comerciais, mas é um projeto coletivo; confira os termos vigentes. Alternativas: plano pago da Vercel, outra hospedagem Node.js ou o [Cenário B](#cenario-b).
 - **Duração máxima das funções.** As rotas de agendamento declaram até 300 s. Se o seu plano permitir menos (ou o deploy reclamar do `maxDuration`), reduza o valor em `src/app/api/cron/tick/route.ts` e `src/app/api/cron/boletim/route.ts` e defina `CRON_TIME_BUDGET_MS` em cerca de 80% do limite. Uma execução interrompida continua de onde parou na chamada seguinte. Para eliminar essa limitação, use o **modo direto** do GitHub Actions (abaixo).
 
