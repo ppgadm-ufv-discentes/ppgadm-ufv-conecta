@@ -9,7 +9,7 @@ export default async function GroupsPage() {
   const lineName = Object.fromEntries(lines.map((l) => [l.slug, l.name]));
   return (
     <>
-      <PageHeader title="Grupos de pesquisa" lead="Grupos de pesquisa com participação de docentes e discentes do PPGADM. Os dados são mantidos pela equipe a partir das informações enviadas pelos próprios grupos." />
+      <PageHeader title="Grupos de pesquisa" lead="Grupos de pesquisa com participação de docentes e discentes do PPGADM. Os dados vêm do Diretório dos Grupos de Pesquisa do CNPq e das informações enviadas pelos próprios grupos. Confira a versão atual no espelho de cada grupo." />
       <div className="container prose-wide">
         {groups.length === 0 ? (
           <Empty>Nenhum grupo cadastrado ainda.</Empty>
