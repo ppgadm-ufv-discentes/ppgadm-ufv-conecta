@@ -357,13 +357,14 @@ export async function runMonitor(opts: RunOptions): Promise<RunSummary> {
 
     await maintenance(run.id);
 
-    // Enriquecimento de metadados (até 8 periódicos por execução, revisados a cada 30 dias)
+    // Enriquecimento de metadados (até 8 periódicos por execução, revisados a cada 30 dias).
+    // Monitorados primeiro; os do catálogo importado entram aos poucos, dos mais recentes para os mais antigos.
     if (!opts.timeBudgetMs || Date.now() - started < opts.timeBudgetMs) {
       const stale = await db
         .select({ id: journals.id })
         .from(journals)
         .where(and(or(isNull(journals.lastEnrichedAt), lte(journals.lastEnrichedAt, new Date(Date.now() - 30 * 86_400_000)))!, or(sql`${journals.issn} is not null`, sql`${journals.eissn} is not null`)!))
-        .orderBy(sql`${journals.lastEnrichedAt} asc nulls first`)
+        .orderBy(desc(journals.monitored), sql`${journals.lastEnrichedAt} asc nulls first`, desc(journals.id))
         .limit(8);
       for (const j of stale) {
         try {

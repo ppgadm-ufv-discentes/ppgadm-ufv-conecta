@@ -26,7 +26,7 @@ export default async function ClassificationRulesPage() {
       <PageHeader
         title="Como a classificação estimada é calculada"
         crumbs={[{ href: "/oportunidades", label: "Oportunidades científicas" }, { label: "Regras da classificação" }]}
-        lead="O portal estima o estrato de cada periódico (MB, B, R ou F) aplicando as regras publicadas pela CAPES para a Área 27 às listas oficiais importadas. A estimativa não substitui a avaliação oficial."
+        lead="O portal estima o estrato de cada periódico (MB, B, R ou F) aplicando as regras publicadas pela CAPES para a Área 27 às listas importadas. A estimativa não substitui a avaliação oficial."
       />
       <div className="container prose-wide">
         <Notice kind="warn">
@@ -265,8 +265,10 @@ export default async function ClassificationRulesPage() {
         <section className="section" aria-labelledby="complementar">
           <h2 id="complementar">Fontes complementares</h2>
           <p>
-            O site <Ext href="https://periodicos-adm.com/">periodicos-adm.com</Ext> pode ser usado como referência complementar para consulta rápida. Ele não é fonte oficial e não é usado no
-            cálculo: a estimativa do portal depende apenas das listas oficiais importadas e das regras acima.
+            O <Ext href="https://periodicos-adm.com/">Periódicos-ADM</Ext> (Nadia C. Moreira e Octavio Locatelli, FUCAPE) é usado como fonte complementar. Dele vêm o catálogo de periódicos da
+            área e os valores de ABDC, ABS/AJG, JCR e SPELL (faixa), além da presença na SciELO dos periódicos do SPELL. O portal não copia a nota do site: aplica as regras acima a esses
+            valores. O SJR vem da planilha oficial do SCImago. Quando a lista oficial de uma base for importada, ela substitui a compilação automaticamente. Confira o valor na lista oficial
+            antes de usá-lo em relatórios.
           </p>
           <p>
             Classificações do antigo Qualis Periódicos (A1 a C) aparecem separadamente nas páginas dos periódicos, quando importadas, e <strong>não têm equivalência</strong> com os estratos MB, B, R e F.

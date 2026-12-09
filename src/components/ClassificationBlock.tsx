@@ -33,7 +33,7 @@ export function ClassificationBlock({ classification, ruleset, legacy }: { class
           ) : (
             "regras ainda não cadastradas"
           )}
-          , a partir das listas oficiais importadas. <Link href="/oportunidades/classificacao">Como calculamos</Link>.
+          , a partir das listas importadas (a fonte de cada valor aparece abaixo). <Link href="/oportunidades/classificacao">Como calculamos</Link>.
         </p>
       </div>
       <dl className="dl-grid">
@@ -57,7 +57,16 @@ export function ClassificationBlock({ classification, ruleset, legacy }: { class
         <dt>Ano de referência do indicador</dt>
         <dd>{decisive?.referenceYear ?? <span className="muted">Não informado</span>}</dd>
         <dt>Fonte consultada</dt>
-        <dd>{decisive ? baseName(decisive.base) : <span className="muted">Não localizado</span>}</dd>
+        <dd>
+          {decisive ? (
+            <>
+              {baseName(decisive.base)}
+              {decisive.sourceUrl?.includes("periodicos-adm.com") ? " — valor obtido na compilação do Periódicos-ADM" : null}
+            </>
+          ) : (
+            <span className="muted">Não localizado</span>
+          )}
+        </dd>
         <dt>Link para verificação</dt>
         <dd>
           <Ext href={decisive?.sourceUrl ?? (decisive ? INDICATOR_BASES[decisive.base]?.officialUrl : null)} />

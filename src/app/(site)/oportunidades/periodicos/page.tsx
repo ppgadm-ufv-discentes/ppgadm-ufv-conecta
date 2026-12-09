@@ -1,10 +1,13 @@
 import Link from "next/link";
 import type { ClassificationEvidence } from "@/db/schema";
-import { Empty, LevelTag, Notice, PageHeader } from "@/components/ui";
+import { Empty, LevelTag, Notice, PageHeader, Pagination } from "@/components/ui";
 import { INDICATOR_BASES, LEVELS } from "@/lib/catalog";
 import { INDEX_LABEL, listJournals } from "@/lib/queries";
 
-export const metadata = { title: "Periódicos e classificação estimada", description: "Periódicos monitorados com classificação estimada pela regra da Área 27 da CAPES (2025–2028) e evidências." };
+export const metadata = { title: "Periódicos e classificação estimada", description: "Periódicos da área com classificação estimada pela regra da Área 27 da CAPES (2025–2028) e evidências." };
+
+const PER_PAGE = 50;
+const PADM_URL = "https://periodicos-adm.com/";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
@@ -15,6 +18,20 @@ export default async function JournalsPage({ searchParams }: { searchParams: SP 
   const base = typeof sp.base === "string" ? sp.base : "";
   const escopo = typeof sp.escopo === "string" ? sp.escopo : "";
   const { ruleset, rows } = await listJournals({ q, nivel, base: base || undefined, escopo: escopo || undefined });
+  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
+  const page = Math.min(pages, Math.max(1, Number(typeof sp.pagina === "string" ? sp.pagina : 1) || 1));
+  const shown = rows.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  const qs = (p: number) => {
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries(sp)) {
+      if (k === "pagina") continue;
+      for (const x of Array.isArray(v) ? v : v ? [v] : []) u.append(k, x);
+    }
+    if (p > 1) u.set("pagina", String(p));
+    const str = u.toString();
+    return `/oportunidades/periodicos${str ? `?${str}` : ""}`;
+  };
+  const padmSearch = q.trim() ? `${PADM_URL}?search_term=${encodeURIComponent(q.trim())}` : PADM_URL;
   return (
     <>
       <PageHeader
@@ -26,6 +43,9 @@ export default async function JournalsPage({ searchParams }: { searchParams: SP 
         <Notice>
           <p>
             Estimativas <strong>não são classificações oficiais</strong>. Periódicos sem indicador nas listas importadas aparecem como “sem classificação verificada”. <Link href="/oportunidades/classificacao">Veja as regras e as listas importadas</Link>.
+          </p>
+          <p>
+            O catálogo reúne os periódicos das listas ABDC, ABS e SPELL e os do SJR em negócios, gestão e contabilidade ou administração pública. Os valores de ABDC, ABS, JCR e SPELL vêm da compilação do <a href={PADM_URL}>Periódicos-ADM</a>; o SJR vem do SCImago.
           </p>
         </Notice>
         <form className="filters" method="get" style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem 1rem", alignItems: "flex-end", marginBottom: "1rem" }}>
@@ -72,10 +92,12 @@ export default async function JournalsPage({ searchParams }: { searchParams: SP 
           </div>
         </form>
         <p role="status" className="small">
-          {rows.length} periódico(s)
+          {rows.length} periódico(s){pages > 1 ? ` — página ${page} de ${pages}` : ""}
         </p>
         {rows.length === 0 ? (
-          <Empty>Nenhum periódico encontrado.</Empty>
+          <Empty>
+            Nenhum periódico encontrado. O catálogo do portal cobre a área de Administração; para outras áreas, consulte o <a href={padmSearch}>Periódicos-ADM</a>.
+          </Empty>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
@@ -91,7 +113,7 @@ export default async function JournalsPage({ searchParams }: { searchParams: SP 
                 </tr>
               </thead>
               <tbody>
-                {rows.map(({ journal: j, classification: c, bases, openCalls }) => {
+                {shown.map(({ journal: j, classification: c, bases, openCalls }) => {
                   const d = c?.decisive as ClassificationEvidence | null | undefined;
                   return (
                     <tr key={j.id}>
@@ -132,6 +154,12 @@ export default async function JournalsPage({ searchParams }: { searchParams: SP 
             </table>
           </div>
         )}
+        <Pagination page={page} pages={pages} makeHref={qs} />
+        {rows.length > 0 && q.trim() ? (
+          <p className="small muted">
+            Não achou o periódico que procurava? Consulte também o <a href={padmSearch}>Periódicos-ADM</a>.
+          </p>
+        ) : null}
       </div>
     </>
   );

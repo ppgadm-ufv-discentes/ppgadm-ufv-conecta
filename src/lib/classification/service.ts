@@ -5,7 +5,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { indicatorImports, journalClassifications, journalIndicators, journals, rulesets } from "@/db/schema";
 import { extractIssns, normalizeTitle } from "@/lib/text";
-import { classify, rankSpell, type IndicatorInput, type SpellRanking } from "./engine";
+import { classify, rankSpell, spellBandFromLabel, type IndicatorInput, type SpellRanking } from "./engine";
 import { AREA27_2025_2028_RULES, AREA27_RULESET_META, parseRules, type Rules } from "./rules";
 
 export async function getActiveRuleset() {
@@ -112,7 +112,8 @@ export async function appendImportRows(importId: number, rows: ImportRow[]) {
       issnRaw: uniq.join(";") || null,
       titleRaw: r.title?.trim() || null,
       value,
-      numericValue: imp.base === "SPELL" ? parseNumber(r.value) : null,
+      // Faixas como "Entre os 10% e 40% melhores" não são fator de impacto: ficam sem valor numérico.
+      numericValue: imp.base === "SPELL" && !spellBandFromLabel(r.value) ? parseNumber(r.value) : null,
       referenceYear: imp.referenceYear,
       category: r.category?.trim() || null,
       extra: r.extra ?? {},
@@ -177,7 +178,13 @@ export async function recomputeClassifications(onlyJournalIds?: number[]) {
     if (!r.journalId) continue;
     const rk = spellRankByRow.get(r.id);
     const prev = spellByJournal.get(r.journalId);
-    if (rk && (!prev || rk.rank < prev.rank)) spellByJournal.set(r.journalId, rk);
+    if (rk && (!prev || (rk.rank ?? Infinity) < (prev.rank ?? Infinity))) spellByJournal.set(r.journalId, rk);
+  }
+  // Listas que informam só a faixa (ex.: compilação do Periódicos-ADM): usa a faixa quando não há posição calculada.
+  for (const r of rows) {
+    if (r.base !== "SPELL" || r.numericValue != null || !r.journalId || spellByJournal.has(r.journalId)) continue;
+    const band = spellBandFromLabel(r.value);
+    if (band) spellByJournal.set(r.journalId, { percentile: band.fromPct, bandLabel: r.value ?? undefined });
   }
 
   const byJournal = new Map<number, typeof rows>();
@@ -190,6 +197,25 @@ export async function recomputeClassifications(onlyJournalIds?: number[]) {
   const targetJournals = onlyJournalIds?.length
     ? await db.select({ id: journals.id }).from(journals).where(inArray(journals.id, onlyJournalIds))
     : await db.select({ id: journals.id }).from(journals);
+
+  const pending: (typeof journalClassifications.$inferInsert)[] = [];
+  const flush = async () => {
+    if (!pending.length) return;
+    const batch = pending.splice(0, pending.length);
+    await db
+      .insert(journalClassifications)
+      .values(batch)
+      .onConflictDoUpdate({
+        target: [journalClassifications.journalId, journalClassifications.rulesetId],
+        set: {
+          level: sql`excluded.level`,
+          points: sql`excluded.points`,
+          decisive: sql`excluded.decisive`,
+          candidates: sql`excluded.candidates`,
+          computedAt: sql`excluded.computed_at`,
+        },
+      });
+  };
 
   let count = 0;
   for (const { id } of targetJournals) {
@@ -221,15 +247,11 @@ export async function recomputeClassifications(onlyJournalIds?: number[]) {
           }
         : null,
     });
-    await db
-      .insert(journalClassifications)
-      .values({ journalId: id, rulesetId: ruleset.id, level: result.level, points: result.points, decisive: result.decisive, candidates: result.candidates, computedAt: new Date() })
-      .onConflictDoUpdate({
-        target: [journalClassifications.journalId, journalClassifications.rulesetId],
-        set: { level: result.level, points: result.points, decisive: result.decisive, candidates: result.candidates, computedAt: new Date() },
-      });
+    pending.push({ journalId: id, rulesetId: ruleset.id, level: result.level, points: result.points, decisive: result.decisive, candidates: result.candidates, computedAt: new Date() });
+    if (pending.length >= 250) await flush();
     count++;
   }
+  await flush();
   return { rulesetId: ruleset.id, journals: count };
 }
 

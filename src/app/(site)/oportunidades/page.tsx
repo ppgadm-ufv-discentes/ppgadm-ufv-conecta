@@ -46,7 +46,7 @@ export default async function RadarPage() {
         <div>
           <Notice>
             <p>
-              A classificação MB/B/R/F é uma <strong>estimativa</strong> calculada com as regras do Documento de Área 27 da CAPES (quadriênio 2025–2028) e as listas oficiais importadas (ABDC, ABS/AJG, JCR, SJR, SPELL e SciELO). Não substitui a avaliação oficial. Confira sempre o prazo no link oficial da chamada.
+              A classificação MB/B/R/F é uma <strong>estimativa</strong> calculada com as regras do Documento de Área 27 da CAPES (quadriênio 2025–2028) e as listas importadas (ABDC, ABS/AJG, JCR, SJR, SPELL e SciELO; parte delas pela compilação do Periódicos-ADM). Não substitui a avaliação oficial. Confira sempre o prazo no link oficial da chamada.
             </p>
           </Notice>
 

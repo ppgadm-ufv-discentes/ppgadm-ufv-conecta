@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, normalizeCategorical, rankSpell, type IndicatorInput } from "@/lib/classification/engine";
+import { classify, normalizeCategorical, rankSpell, spellBandFromLabel, type IndicatorInput } from "@/lib/classification/engine";
 import { AREA27_2025_2028_RULES, parseRules, raiseLevel } from "@/lib/classification/rules";
 
 const rules = AREA27_2025_2028_RULES;
@@ -85,6 +85,25 @@ describe("regras da Área 27 (Quadro 1)", () => {
     it("faixa F e 30% restantes", () => {
       expect(classify(rules, [ind("SPELL", "0.3", 0.3)], { inScielo: false, spell: spellAt(50) }).level).toBe("F");
       expect(classify(rules, [ind("SPELL", "0.1", 0.1)], { inScielo: false, spell: spellAt(85) }).level).toBe("NC");
+    });
+
+    it("lê faixas informadas pela fonte (Periódicos-ADM)", () => {
+      expect(spellBandFromLabel("10% melhores")).toEqual({ fromPct: 0, toPct: 10 });
+      expect(spellBandFromLabel("Entre os 10% e 40% melhores")).toEqual({ fromPct: 10, toPct: 40 });
+      expect(spellBandFromLabel("Entre os 70% e 100% melhores")).toEqual({ fromPct: 70, toPct: 100 });
+      expect(spellBandFromLabel("0,834")).toBeNull();
+      expect(spellBandFromLabel(null)).toBeNull();
+    });
+
+    it("classifica pela faixa quando não há fator de impacto", () => {
+      const band = (label: string) => ({ percentile: spellBandFromLabel(label)!.fromPct, bandLabel: label });
+      const top = classify(rules, [ind("SPELL", "10% melhores")], { inScielo: true, spell: band("10% melhores") });
+      expect(top.level).toBe("B");
+      expect(top.decisive?.note).toMatch(/Faixa informada pela fonte: "10% melhores"/);
+      expect(classify(rules, [ind("SPELL", "10% melhores")], { inScielo: false, spell: band("10% melhores") }).level).toBe("R");
+      expect(classify(rules, [ind("SPELL", "Entre os 10% e 40% melhores")], { inScielo: false, spell: band("Entre os 10% e 40% melhores") }).level).toBe("R");
+      expect(classify(rules, [ind("SPELL", "Entre os 40% e 70% melhores")], { inScielo: true, spell: band("Entre os 40% e 70% melhores") }).level).toBe("R");
+      expect(classify(rules, [ind("SPELL", "Entre os 70% e 100% melhores")], { inScielo: false, spell: band("Entre os 70% e 100% melhores") }).level).toBe("NC");
     });
 
     it("ajuste SciELO não se aplica a outras bases no modo spell_only", () => {

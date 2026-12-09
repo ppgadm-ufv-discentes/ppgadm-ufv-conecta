@@ -190,7 +190,10 @@ export async function callFacetValues() {
 /* ------------------------------ Periódicos (lista) ------------------------------ */
 
 export async function listJournals(f: { q?: string; nivel?: string[]; base?: string; escopo?: string }) {
-  const js = await db.select().from(journals).orderBy(asc(journals.titleNormalized));
+  const js = await db
+    .select({ id: journals.id, title: journals.title, acronym: journals.acronym, issn: journals.issn, eissn: journals.eissn, publisher: journals.publisher, country: journals.country })
+    .from(journals)
+    .orderBy(asc(journals.titleNormalized));
   const ids = js.map((j) => j.id);
   const { ruleset, map } = await getClassificationMap(ids);
   const basesMap = await getJournalBases(ids);

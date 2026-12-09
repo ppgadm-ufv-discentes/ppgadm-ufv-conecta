@@ -17,9 +17,26 @@ export type IndicatorInput = {
 export type SpellRanking = {
   /** Posição percentual do periódico (0 = maior indicador). */
   percentile: number;
-  rank: number;
-  total: number;
+  /** Posição calculada pelo fator de impacto (ausente quando a fonte informa só a faixa). */
+  rank?: number;
+  total?: number;
+  /** Faixa já informada pela fonte (ex.: "10% melhores"), quando não há o fator de impacto. */
+  bandLabel?: string;
 };
+
+/**
+ * Lê a faixa do SPELL quando a fonte informa só a posição percentual
+ * (ex.: "10% melhores", "Entre os 10% e 40% melhores"). Devolve null para valores numéricos.
+ */
+export function spellBandFromLabel(value: string | null | undefined): { fromPct: number; toPct: number } | null {
+  if (!value) return null;
+  const v = value.trim();
+  const between = /entre\s+os\s+(\d{1,3})\s*%\s*e\s*(\d{1,3})\s*%/i.exec(v);
+  if (between) return { fromPct: Number(between[1]), toPct: Number(between[2]) };
+  const top = /^(\d{1,3})\s*%\s*(melhores|superiores)/i.exec(v);
+  if (top) return { fromPct: 0, toPct: Number(top[1]) };
+  return null;
+}
 
 export type ClassificationResult = {
   level: LevelCode | "NC";
@@ -51,7 +68,7 @@ export function rankSpell(rows: { journalId: number; value: number }[]): Map<num
     lastRank = rank;
     const percentile = ((rank - 1) / total) * 100;
     const prev = out.get(row.journalId);
-    if (!prev || prev.rank > rank) out.set(row.journalId, { percentile, rank, total });
+    if (!prev || (prev.rank ?? Infinity) > rank) out.set(row.journalId, { percentile, rank, total });
   });
   return out;
 }
@@ -96,7 +113,12 @@ export function classify(
       }
       const band = base.bands.find((b) => rank.percentile >= b.fromPct && rank.percentile < b.toPct) ?? base.bands[base.bands.length - 1];
       let level: LevelCode | null = band.level;
-      const parts = [`Posição ${rank.rank}/${rank.total} (${rank.percentile.toFixed(1)}%) — faixa "${band.label ?? `${band.fromPct}–${band.toPct}%`}"`];
+      const bandName = band.label ?? `${band.fromPct}–${band.toPct}%`;
+      const parts = [
+        rank.rank != null && rank.total != null
+          ? `Posição ${rank.rank}/${rank.total} (${rank.percentile.toFixed(1)}%) — faixa "${bandName}"`
+          : `Faixa informada pela fonte: "${rank.bandLabel ?? row.value}" — faixa "${bandName}"`,
+      ];
       if (band.requiresScielo && !context.inScielo) {
         level = band.levelWithoutScielo ?? null;
         parts.push(`não está na SciELO Brasil: ${band.level} exige SciELO → ${level ?? "sem classificação"}`);
