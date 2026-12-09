@@ -292,6 +292,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "level", label: "Nível", type: "select", options: { mestrado: "Mestrado", doutorado: "Doutorado" }, emptyLabel: "Não informado" },
       { name: "term", label: "Mandato", type: "text", hint: "Ex.: 2026–2027" },
       { name: "contact", label: "Contato público", type: "text", hint: "Publique apenas contatos que a pessoa autorizou." },
+      { name: "note", label: "Observação", type: "text", hint: "Aparece abaixo do nome. Ex.: atuação atual. Publique apenas o que a pessoa autorizou." },
       { name: "active", label: "Ativo(a)", type: "checkbox", default: true },
       DEMO,
     ],

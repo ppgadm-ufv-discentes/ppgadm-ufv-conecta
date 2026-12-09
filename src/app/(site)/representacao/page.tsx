@@ -73,6 +73,7 @@ export default async function RepresentationPage({ searchParams }: { searchParam
                             <tr key={r.id}>
                               <td>
                                 {r.name} {r.isDemo && <DemoTag />}
+                                {r.note && <span className="small muted" style={{ display: "block" }}>{r.note}</span>}
                               </td>
                               <td>{r.seat === "titular" ? "Titular" : r.seat === "suplente" ? "Suplente" : "—"}</td>
                               <td>{r.level === "mestrado" ? "Mestrado" : r.level === "doutorado" ? "Doutorado" : "—"}</td>

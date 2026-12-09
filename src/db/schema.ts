@@ -253,6 +253,8 @@ export const representatives = pgTable("representatives", {
   level: text("level"),
   term: text("term"),
   contact: text("contact"),
+  /** Observação pública curta (ex.: atuação atual), autorizada pela pessoa. */
+  note: text("note"),
   active: boolean("active").notNull().default(true),
   isDemo: boolean("is_demo").notNull().default(false),
   createdAt: createdAt(),
