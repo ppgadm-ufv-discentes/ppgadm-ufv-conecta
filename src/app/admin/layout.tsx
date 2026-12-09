@@ -53,6 +53,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/eventos", label: "Eventos e atividades", show: res("eventos") },
         { href: "/admin/defesas", label: "Defesas e qualificações", show: res("defesas") },
         { href: "/admin/noticias", label: "Notícias", show: res("noticias") },
+        { href: "/admin/instagram", label: "Importar post do Instagram", show: perm("content.draft") },
         { href: "/admin/comissoes", label: "Comissões", show: res("comissoes") },
         { href: "/admin/documentos", label: "Documentos", show: res("documentos") },
         { href: "/admin/representantes", label: "Representantes", show: res("representantes") },

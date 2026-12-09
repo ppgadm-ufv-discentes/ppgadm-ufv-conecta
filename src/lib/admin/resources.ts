@@ -128,7 +128,7 @@ export const RESOURCES: ResourceDef[] = [
       { name: "categorySlug", label: "Categoria do calendário", type: "select", required: true, options: categoryOptions },
       { name: "description", label: "Descrição", type: "textarea" },
       { name: "startsAt", label: "Início", type: "datetime", required: true, hint: "Horário de Brasília." },
-      { name: "endsAt", label: "Término", type: "datetime" },
+      { name: "endsAt", label: "Término", type: "datetime", hint: "Em atividades de dia inteiro com vários dias, use 00:00 do dia seguinte ao último dia." },
       { name: "allDay", label: "Dia inteiro", type: "checkbox" },
       { name: "modality", label: "Modalidade", type: "select", options: MODALITIES, emptyLabel: "Não informada" },
       { name: "location", label: "Local", type: "text" },

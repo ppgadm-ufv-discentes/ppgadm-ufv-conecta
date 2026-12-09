@@ -61,6 +61,17 @@ Cadastre com situação *Rascunho* até a banca ser aprovada pelo programa; ao m
 
 Mesma lógica: rascunho → publicado. Cada comissão tem descrição, composição, atividades e calendário próprio (eventos vinculados a ela). Responsáveis por comissão só editam a própria.
 
+### Importar post do Instagram
+
+**Conteúdo › Importar post do Instagram** traz para o portal o que o programa divulga no Instagram, sem precisar de acesso à conta do programa:
+
+1. No Instagram, abra o post, toque em **Compartilhar › Copiar link** e cole o link no painel.
+2. Copie a legenda inteira (com emojis) e cole no campo **Legenda do post**. Se souber, informe a **data do post**: ela serve para deduzir o ano quando a legenda traz só dia e mês.
+3. Clique em **Ler legenda**. O painel mostra o tipo sugerido (atividade, banca, notícia ou edital), título, data, horário, local, modalidade e links, com o trecho da legenda de onde cada data saiu, e avisos do que conferir (ano deduzido, horário não encontrado, "link na bio" etc.).
+4. Clique no tipo de registro desejado: o formulário abre já preenchido, com o link do post nos links relacionados (ou como convite, no caso de bancas). Confira tudo no post e salve como rascunho ou publique.
+
+O portal não acessa o Instagram nem copia imagens: só lê o texto colado. Se o mesmo post já tiver sido usado em algum registro, o painel avisa antes. Em atividades de dia inteiro com vários dias, o término fica às 00:00 do dia seguinte ao último dia (é assim que o calendário entende o último dia).
+
 ### Categorias do calendário e linhas de pesquisa
 
 Somente a administração geral. O identificador de uma categoria não muda depois de criado; use cores com bom contraste sobre fundo branco.

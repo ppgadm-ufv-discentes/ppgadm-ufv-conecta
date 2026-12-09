@@ -35,14 +35,21 @@ export default async function NewResourcePage({ params, searchParams }: { params
   }
   const props = await buildFormProps(def, user, null, prefill);
   const sugId = typeof sp.sugestao === "string" ? Number(sp.sugestao) || undefined : undefined;
+  const fromInstagram = sp.origem === "instagram";
+  const back = sugId ? { href: `/admin/sugestoes/${sugId}`, label: `Sugestão #${sugId}` } : fromInstagram ? { href: "/admin/instagram", label: "Importar post do Instagram" } : { href: `/admin/${def.key}`, label: def.label };
   return (
     <>
       <p className="small">
-        <Link href={sugId ? `/admin/sugestoes/${sugId}` : `/admin/${def.key}`}>← {sugId ? `Sugestão #${sugId}` : def.label}</Link>
+        <Link href={back.href}>← {back.label}</Link>
       </p>
       <h1>Novo(a) {def.singular}</h1>
       {def.description && <p className="small muted">{def.description}</p>}
       {sugId && <p className="notice">Campos pré-preenchidos a partir da sugestão #{sugId}. Confira cada informação na fonte antes de publicar.</p>}
+      {fromInstagram && (
+        <p className="notice">
+          Campos pré-preenchidos a partir da legenda de um post do Instagram. Confira datas, horários e nomes no post antes de salvar: a leitura automática pode errar, e o ano pode ter sido deduzido.
+        </p>
+      )}
       <ResourceForm resource={def.key} id={null} submitLabel="Criar" fromSuggestion={sugId} {...props} />
     </>
   );
