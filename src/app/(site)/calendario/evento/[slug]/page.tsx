@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { commissions, events, labs } from "@/db/schema";
 import { MODALITIES, TRAINING_TYPES } from "@/lib/catalog";
 import { eventItem, getCategories } from "@/lib/calendar/items";
-import { formatDateTime, formatLongDate, formatTime } from "@/lib/dates";
+import { formatDateTime, formatLongDate, formatTime, toIsoDate } from "@/lib/dates";
 import { siteUrl } from "@/lib/site";
 
 type Params = Promise<{ slug: string }>;
@@ -34,6 +34,9 @@ export default async function EventPage({ params }: { params: Params }) {
   const item = eventItem(e);
   const url = `${siteUrl()}/calendario/evento/${e.slug}`;
   const future = e.startsAt.getTime() > Date.now();
+  // Dia inteiro: o término é exclusivo (meia-noite do dia seguinte), como no calendário e no arquivo ICS
+  const lastDayCandidate = e.allDay && e.endsAt ? new Date(e.endsAt.getTime() - 1) : null;
+  const lastDay = lastDayCandidate && toIsoDate(lastDayCandidate) > toIsoDate(e.startsAt) ? lastDayCandidate : null;
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Event",
@@ -72,7 +75,7 @@ export default async function EventPage({ params }: { params: Params }) {
                   {e.endsAt && <> às {formatTime(e.endsAt)}</>}
                 </>
               )}
-              {e.endsAt && e.endsAt.toDateString() !== e.startsAt.toDateString() && e.allDay && <> até {formatDateTime(e.endsAt, { time: false })}</>}
+              {lastDay && <> até {formatDateTime(lastDay, { time: false })}</>}
             </dd>
             <dt>Modalidade</dt>
             <dd>
