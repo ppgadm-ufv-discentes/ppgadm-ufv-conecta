@@ -43,6 +43,19 @@ type DoajJournal = {
 };
 
 const COUNTRY: Record<string, string> = { BR: "Brasil", US: "Estados Unidos", GB: "Reino Unido", NL: "Países Baixos", DE: "Alemanha", ES: "Espanha", PT: "Portugal", AR: "Argentina", MX: "México", CO: "Colômbia", CL: "Chile", FR: "França", IT: "Itália", AU: "Austrália", CA: "Canadá", CH: "Suíça" };
+const REGION_PT = new Intl.DisplayNames(["pt-BR"], { type: "region" });
+
+/** Nome do país em português a partir do código ISO de duas letras (OpenAlex). */
+export function countryName(code: string): string {
+  const c = code.trim().toUpperCase();
+  if (COUNTRY[c]) return COUNTRY[c];
+  try {
+    const name = REGION_PT.of(c);
+    return name && name !== c ? name : c;
+  } catch {
+    return c;
+  }
+}
 const LANG: Record<string, string> = { EN: "en", PT: "pt", ES: "es", FR: "fr", IT: "it", DE: "de" };
 
 export type EnrichReport = { journalId: number; title: string; updated: string[]; warnings: string[] };
@@ -93,7 +106,7 @@ export async function enrichJournal(journalId: number, fetcher = new PoliteFetch
     if (mismatch.length) report.warnings.push(`ISSN não confirmado pelo OpenAlex: ${mismatch.join(", ")} (OpenAlex: ${oaIssns.join(", ") || "nenhum"})`);
     patch.openalexId = oa.id;
     setIfEmpty("publisher", oa.host_organization_name ?? null, "OpenAlex", url);
-    if (oa.country_code) setIfEmpty("country", COUNTRY[oa.country_code] ?? oa.country_code, "OpenAlex", url);
+    if (oa.country_code) setIfEmpty("country", countryName(oa.country_code), "OpenAlex", url);
     setIfEmpty("homepageUrl", oa.homepage_url ?? null, "OpenAlex", url);
     const year = oa.updated_date ? Number(oa.updated_date.slice(0, 4)) : undefined;
     if (oa.summary_stats?.["2yr_mean_citedness"] != null)
