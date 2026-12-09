@@ -412,7 +412,7 @@ export async function getCommission(slug: string) {
 }
 
 export async function listRepresentatives() {
-  return db.select().from(representatives).where(eq(representatives.active, true)).orderBy(asc(representatives.body), asc(representatives.seat), asc(representatives.name));
+  return db.select().from(representatives).where(eq(representatives.active, true)).orderBy(asc(representatives.body), sql`case ${representatives.seat} when 'titular' then 0 when 'suplente' then 1 else 2 end`, asc(representatives.name));
 }
 
 export async function listDocuments(opts: { commissionId?: number; kind?: string } = {}) {
