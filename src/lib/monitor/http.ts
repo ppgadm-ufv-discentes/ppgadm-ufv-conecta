@@ -157,7 +157,8 @@ export class PoliteFetcher {
     this.lastHit.set(origin, Date.now());
   }
 
-  async get(url: string, opts: { etag?: string | null; lastModified?: string | null; accept?: string } = {}): Promise<FetchResult> {
+  /** Verifica robots.txt, respeita o intervalo por domínio e trata os códigos de bloqueio. */
+  private async checkedFetch(url: string, headers: Record<string, string>) {
     const u = new URL(url);
     const origin = u.origin;
     let crawlDelayMs = 0;
@@ -170,10 +171,17 @@ export class PoliteFetcher {
       }
     }
     await this.wait(origin, crawlDelayMs);
+    const res = await this.rawFetch(url, headers);
+    if (res.status === 401 || res.status === 403) throw new FetchError(`Acesso negado (${res.status}) — a fonte bloqueia acesso automatizado ou exige autenticação; não será contornado`, "http", res.status);
+    if (res.status === 429) throw new FetchError(`Limite de requisições atingido (429) em ${origin}; nova tentativa na próxima execução`, "http", 429);
+    return res;
+  }
+
+  async get(url: string, opts: { etag?: string | null; lastModified?: string | null; accept?: string } = {}): Promise<FetchResult> {
     const headers: Record<string, string> = { Accept: opts.accept ?? "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5" };
     if (opts.etag) headers["If-None-Match"] = opts.etag;
     if (opts.lastModified) headers["If-Modified-Since"] = opts.lastModified;
-    const res = await this.rawFetch(url, headers);
+    const res = await this.checkedFetch(url, headers);
     const base = {
       url,
       finalUrl: res.url || url,
@@ -183,13 +191,22 @@ export class PoliteFetcher {
       lastModified: res.headers.get("last-modified"),
     };
     if (res.status === 304) return { ...base, body: "", notModified: true };
-    if (res.status === 401 || res.status === 403) throw new FetchError(`Acesso negado (${res.status}) — a fonte bloqueia acesso automatizado ou exige autenticação; não será contornado`, "http", res.status);
-    if (res.status === 429) throw new FetchError(`Limite de requisições atingido (429) em ${origin}; nova tentativa na próxima execução`, "http", 429);
     if (!res.ok) throw new FetchError(`HTTP ${res.status} ao acessar ${url}`, "http", res.status);
     const buf = await res.arrayBuffer();
     if (buf.byteLength > this.opts.maxBytes) throw new FetchError(`Resposta muito grande (${buf.byteLength} bytes) em ${url}`, "tamanho");
     const body = decodeBody(new Uint8Array(buf), base.contentType);
     return { ...base, body, notModified: false };
+  }
+
+  /** Download binário (editais em PDF), com as mesmas regras de cortesia. */
+  async getBinary(url: string, maxBytes = 15_000_000): Promise<{ finalUrl: string; status: number; contentType: string; bytes: Uint8Array }> {
+    const res = await this.checkedFetch(url, { Accept: "application/pdf,*/*;q=0.5" });
+    if (!res.ok) throw new FetchError(`HTTP ${res.status} ao acessar ${url}`, "http", res.status);
+    const len = Number(res.headers.get("content-length") ?? 0);
+    if (len > maxBytes) throw new FetchError(`Arquivo muito grande (${len} bytes) em ${url}`, "tamanho");
+    const buf = await res.arrayBuffer();
+    if (buf.byteLength > maxBytes) throw new FetchError(`Arquivo muito grande (${buf.byteLength} bytes) em ${url}`, "tamanho");
+    return { finalUrl: res.url || url, status: res.status, contentType: res.headers.get("content-type") ?? "", bytes: new Uint8Array(buf) };
   }
 
   async getJson<T>(url: string, headers: Record<string, string> = {}): Promise<T> {

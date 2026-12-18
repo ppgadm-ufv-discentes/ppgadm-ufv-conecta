@@ -692,7 +692,20 @@ export const suggestions = pgTable("suggestions", {
   createdAt: createdAt(),
 });
 
-export type SubscriberInterests = { areas: string[]; categories: string[]; lines: string[] };
+/** Alertas pessoais de concursos (opcionais, com o consentimento da inscrição no boletim). */
+export type ConcursoAlertPrefs = {
+  enabled: boolean;
+  /** Perfil-padrão de formação (chave de STANDARD_PROFILES) usado para "novos concursos compatíveis". */
+  profile: string | null;
+  states: string[];
+  federalEducation: boolean;
+  followed: number[];
+  notify: { novos: boolean; retificacoes: boolean; prorrogacoes: boolean; isencao: boolean; encerramento: boolean };
+  /** Dias de antecedência dos avisos de fim de isenção e de inscrições. */
+  alertDays: number;
+  lastAlertAt?: string | null;
+};
+export type SubscriberInterests = { areas: string[]; categories: string[]; lines: string[]; concursos?: ConcursoAlertPrefs };
 
 export const subscribers = pgTable("subscribers", {
   id: serial("id").primaryKey(),
@@ -724,3 +737,147 @@ export const newsletterEditions = pgTable("newsletter_editions", {
   generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
 });
+
+/* ------------------------------------------------------------------ */
+/* Concursos e Carreiras                                               */
+/* ------------------------------------------------------------------ */
+
+/** Trecho do edital que fundamenta um dado extraído (com página, quando o edital é PDF). */
+export type ConcursoEvidence = { snippet: string; page?: number | null; url?: string | null };
+
+/** Cargo (ou função) oferecido no edital. Valores ausentes = "Não informado". */
+export type ConcursoPosition = {
+  title: string;
+  /** docente | tecnico_administrativo | nivel_medio | pesquisa | outro */
+  career?: string | null;
+  /** fundamental | medio | tecnico | superior | especializacao | mestrado | doutorado */
+  education?: string | null;
+  /** Formação acadêmica exigida, como escrita no edital. */
+  requiredDegree?: string | null;
+  /** Titulação exigida (ex.: "Doutorado em Administração ou áreas afins"). */
+  requiredTitle?: string | null;
+  area?: string | null;
+  experience?: string | null;
+  vacancies?: number | null;
+  reserve?: boolean | null;
+  salaryBase?: number | null;
+  titleBonus?: string | null;
+  weeklyHours?: number | null;
+  exclusiveDedication?: boolean | null;
+  location?: string | null;
+  /** Página do edital onde estão os requisitos do cargo. */
+  requirementsPage?: number | null;
+};
+
+export type ConcursoLink = { label: string; url: string; date?: string | null };
+export type ConcursoDate = { label: string; date: string; page?: number | null };
+/** Regra da prova de títulos, transcrita do edital (base do simulador). */
+export type TitleRule = { item: string; points: number; max?: number | null; page?: number | null };
+
+export type ConcursoEvidenceMap = {
+  sourceUrl?: string | null;
+  fetchedAt?: string | null;
+  pdfUrl?: string | null;
+  pageCount?: number | null;
+  /** Descoberto em site agregador; ainda depende de confirmação na página oficial. */
+  aggregator?: boolean;
+  discoveredAt?: string | null;
+  fields?: Record<string, ConcursoEvidence>;
+  contentHash?: string | null;
+};
+
+export const concursos = pgTable(
+  "concursos",
+  {
+    id: serial("id").primaryKey(),
+    slug: text("slug").notNull().unique(),
+    fingerprint: text("fingerprint").notNull().unique(),
+    title: text("title").notNull(),
+    institution: text("institution").notNull(),
+    institutionAcronym: text("institution_acronym"),
+    /** universidade_federal | instituto_federal | cefet | colegio_pedro_ii | universidade_estadual | prefeitura | camara_municipal | governo_estadual | ministerio | autarquia | fundacao_publica | agencia_reguladora | empresa_publica | tribunal | ministerio_publico | assembleia_legislativa | consorcio_publico | organismo_internacional | outro */
+    institutionType: text("institution_type").notNull().default("outro"),
+    /** federal | estadual | municipal | internacional */
+    sphere: text("sphere"),
+    editalNumber: text("edital_number"),
+    editalYear: integer("edital_year"),
+    /** concurso_publico | processo_seletivo_simplificado | contratacao_temporaria | professor_substituto | professor_visitante | pos_doutorado | bolsa_pesquisa | selecao_pesquisador | consultoria | organismo_internacional */
+    nature: text("nature").notNull().default("concurso_publico"),
+    /** docente | tecnico_administrativo | nivel_medio | pesquisa | outro */
+    careers: text("careers").array().notNull().default(sql`'{}'::text[]`),
+    /** Etiquetas de relevância: administracao, administracao-publica, multidisciplinar, valoriza-titulacao… */
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    /** previsto | autorizado | edital_publicado | suspenso | cancelado | encerrado */
+    stage: text("stage").notNull().default("edital_publicado"),
+    /** pendente_revisao | publicado | descartado | arquivado */
+    status: text("status").notNull().default("pendente_revisao"),
+    uf: text("uf"),
+    municipality: text("municipality"),
+    organizer: text("organizer"),
+    vacancies: integer("vacancies"),
+    reserveList: boolean("reserve_list"),
+    quotas: text("quotas"),
+    /** Escolaridade mínima entre os cargos. */
+    minEducation: text("min_education"),
+    positions: jsonb("positions").$type<ConcursoPosition[]>().notNull().default(sql`'[]'::jsonb`),
+    salaryMin: doublePrecision("salary_min"),
+    salaryMax: doublePrecision("salary_max"),
+    salaryText: text("salary_text"),
+    titleBonusText: text("title_bonus_text"),
+    qualificationIncentive: text("qualification_incentive"),
+    benefits: text("benefits"),
+    feeText: text("fee_text"),
+    exemptionEnd: date("exemption_end"),
+    registrationStart: date("registration_start"),
+    registrationEnd: date("registration_end"),
+    examDate: date("exam_date"),
+    otherDates: jsonb("other_dates").$type<ConcursoDate[]>().notNull().default(sql`'[]'::jsonb`),
+    stagesText: text("stages_text"),
+    examModality: text("exam_modality"),
+    syllabus: text("syllabus"),
+    titlesCriteria: text("titles_criteria"),
+    titleRules: jsonb("title_rules").$type<TitleRule[]>().notNull().default(sql`'[]'::jsonb`),
+    requiredDocuments: text("required_documents").array().notNull().default(sql`'{}'::text[]`),
+    weeklyHours: integer("weekly_hours"),
+    exclusiveDedication: boolean("exclusive_dedication"),
+    /** estatutario | celetista | temporario | bolsa | contrato | outro */
+    regime: text("regime"),
+    experienceRequired: text("experience_required"),
+    summary: text("summary"),
+    /** Trecho de requisitos usado na análise de compatibilidade. */
+    requirementsText: text("requirements_text"),
+    officialUrl: text("official_url"),
+    editalUrl: text("edital_url"),
+    registrationUrl: text("registration_url"),
+    rectifications: jsonb("rectifications").$type<ConcursoLink[]>().notNull().default(sql`'[]'::jsonb`),
+    evidence: jsonb("evidence").$type<ConcursoEvidenceMap>().notNull().default(sql`'{}'::jsonb`),
+    /** Dados conferidos em página/edital oficial (e não só em agregador). */
+    confirmedOfficial: boolean("confirmed_official").notNull().default(false),
+    sourceId: integer("source_id"),
+    reviewReasons: text("review_reasons").array().notNull().default(sql`'{}'::text[]`),
+    /** Alterações detectadas pelo monitoramento que aguardam conferência. */
+    pendingChanges: jsonb("pending_changes").$type<Record<string, { old: unknown; new: unknown; snippet?: string | null; page?: number | null; at: string }>>().notNull().default(sql`'{}'::jsonb`),
+    lockedFields: text("locked_fields").array().notNull().default(sql`'{}'::text[]`),
+    viewCount: integer("view_count").notNull().default(0),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),
+    lastChangedAt: timestamp("last_changed_at", { withTimezone: true }),
+    approvedBy: integer("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    isDemo: boolean("is_demo").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("concursos_status_idx").on(t.status), index("concursos_reg_end_idx").on(t.registrationEnd), index("concursos_uf_idx").on(t.uf)],
+);
+
+/** Contadores diários de uso (sem dados pessoais): visualizações, exportações, perfis usados. */
+export const usageCounters = pgTable(
+  "usage_counters",
+  {
+    day: date("day").notNull(),
+    key: text("key").notNull(),
+    n: integer("n").notNull().default(0),
+  },
+  (t) => [uniqueIndex("usage_counters_uq").on(t.day, t.key)],
+);

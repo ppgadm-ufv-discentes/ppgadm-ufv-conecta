@@ -3,7 +3,7 @@
  */
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { db } from "@/db";
-import { calls, congresses, defenses, events, journals, newsletterEditions, opportunities, subscribers, type SubscriberInterests } from "@/db/schema";
+import { calls, concursos, congresses, defenses, events, journals, newsletterEditions, opportunities, subscribers, type SubscriberInterests } from "@/db/schema";
 import { AREA_NAME, CALL_TYPES, DEFENSE_KINDS, LEVELS } from "@/lib/catalog";
 import { getClassifications } from "@/lib/classification/service";
 import { addDaysIso, daysUntil, describeDaysLeft, formatDateIso, formatDateTime, startOfDayUtc, todayIso } from "@/lib/dates";
@@ -67,6 +67,8 @@ export async function collectEdition(period: Period, now = new Date()): Promise<
     .where(and(eq(opportunities.status, "publicado"), gte(opportunities.deadline, today)))
     .orderBy(asc(opportunities.deadline));
 
+  const conc = (await db.select().from(concursos).where(and(eq(concursos.status, "publicado"), eq(concursos.stage, "edital_publicado"), gte(concursos.registrationEnd, today)))).sort((a, b) => (a.registrationEnd ?? "").localeCompare(b.registrationEnd ?? "")).slice(0, 25);
+
   const level = (jid?: number | null) => {
     const l = jid ? cls.get(jid)?.level : undefined;
     return l && l !== "NC" ? `${l} (estimada)` : "sem classificação verificada";
@@ -128,6 +130,17 @@ export async function collectEdition(period: Period, now = new Date()): Promise<
       key: "editais",
       title: "Editais e oportunidades",
       entries: editais.map((o) => ({ title: o.title, meta: `${o.funder ?? ""} • prazo ${formatDateIso(o.deadline)}`, url: o.international ? `${site}/internacionalizacao#oportunidade-${o.id}` : `${site}/editais#edital-${o.id}`, category: o.international ? "internacionalizacao" : "editais", isDemo: o.isDemo })),
+    },
+    {
+      key: "concursos",
+      title: "Concursos e seleções com inscrições abertas",
+      entries: conc.map((c) => ({
+        title: `${c.institution}: ${c.title}`,
+        meta: [c.uf, c.vacancies ? `${c.vacancies} vaga(s)` : null, `inscrições até ${formatDateIso(c.registrationEnd)}`, c.confirmedOfficial ? null : "não confirmado no edital oficial"].filter(Boolean).join(" • "),
+        url: `${site}/concursos/${c.slug}`,
+        category: "concursos",
+        isDemo: c.isDemo,
+      })),
     },
   ];
   void LEVELS;

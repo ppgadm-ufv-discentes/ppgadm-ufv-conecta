@@ -5,14 +5,14 @@
  */
 import { and, eq, gte, inArray, isNotNull, lte, or } from "drizzle-orm";
 import { db } from "@/db";
-import { calls, categories, congresses, defenses, events, journals, opportunities } from "@/db/schema";
+import { calls, categories, concursos, congresses, defenses, events, journals, opportunities } from "@/db/schema";
 import { DEFAULT_CATEGORIES, DEFENSE_KINDS, INTERNATIONAL_KINDS, MODALITIES } from "@/lib/catalog";
 import { fold } from "@/lib/text";
 import { addDaysIso, startOfDayUtc } from "@/lib/dates";
 
 export type CalendarItem = {
   uid: string;
-  kind: "evento" | "banca" | "chamada" | "congresso" | "edital";
+  kind: "evento" | "banca" | "chamada" | "congresso" | "edital" | "concurso";
   id: number;
   title: string;
   category: string;
@@ -249,6 +249,10 @@ export async function getCalendarItems(query: CalendarQuery): Promise<CalendarIt
     );
   }
 
+  // Concursos publicados: abertura, fim da isenção, encerramento das inscrições, provas e outras etapas
+  const cc = await db.select().from(concursos).where(eq(concursos.status, "publicado"));
+  for (const c of cc) for (const it of concursoItems(c)) if (it.start.slice(0, 10) >= query.from && it.start.slice(0, 10) <= query.to) items.push(it);
+
   let out = items;
   if (query.categories?.length) out = out.filter((i) => query.categories!.includes(i.category));
   if (query.q?.trim()) {
@@ -256,6 +260,32 @@ export async function getCalendarItems(query: CalendarQuery): Promise<CalendarIt
     out = out.filter((i) => fold([i.title, i.description, i.location, i.organizer, i.responsible].filter(Boolean).join(" ")).includes(q));
   }
   return out.sort((a, b) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title));
+}
+
+/** Datas de um concurso como itens do calendário (usado também na página do concurso). */
+export function concursoItems(c: typeof concursos.$inferSelect): CalendarItem[] {
+  const name = `${c.institution}: ${c.title}`;
+  const base = {
+    kind: "concurso" as const,
+    id: c.id,
+    category: "concursos",
+    location: c.municipality ? `${c.municipality}${c.uf ? `/${c.uf}` : ""}` : c.uf,
+    modality: null,
+    responsible: null,
+    organizer: c.organizer,
+    description: [c.summary, c.confirmedOfficial ? null : "Atenção: dados ainda não confirmados no edital oficial."].filter(Boolean).join("\n\n") || null,
+    url: `/concursos/${c.slug}`,
+    externalUrl: c.editalUrl ?? c.officialUrl,
+    registrationUrl: c.registrationUrl,
+    isDemo: c.isDemo,
+  };
+  const out: CalendarItem[] = [];
+  if (c.registrationStart) out.push(dateItem({ ...base, uid: `concurso-abre-${c.id}`, title: `Abertura das inscrições — ${name}`, isDeadline: false }, c.registrationStart));
+  if (c.exemptionEnd) out.push(dateItem({ ...base, uid: `concurso-isencao-${c.id}`, title: `Fim do prazo de isenção — ${name}`, isDeadline: true }, c.exemptionEnd));
+  if (c.registrationEnd) out.push(dateItem({ ...base, uid: `concurso-fim-${c.id}`, title: `Encerramento das inscrições — ${name}`, isDeadline: true }, c.registrationEnd));
+  if (c.examDate) out.push(dateItem({ ...base, uid: `concurso-prova-${c.id}`, title: `Provas — ${name}`, isDeadline: false }, c.examDate));
+  for (const [i, d] of (c.otherDates ?? []).entries()) if (d.date) out.push(dateItem({ ...base, uid: `concurso-etapa-${c.id}-${i}`, title: `${d.label} — ${name}`, isDeadline: false }, d.date));
+  return out;
 }
 
 export async function getCategories() {

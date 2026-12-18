@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { calls, commissions, congresses, defenses, events, journals, news } from "@/db/schema";
+import { calls, commissions, concursos, congresses, defenses, events, journals, news } from "@/db/schema";
 import { siteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +19,8 @@ const STATIC = [
   "/grupos",
   "/laboratorios",
   "/editais",
+  "/concursos",
+  "/concursos/como-funciona",
   "/representacao",
   "/internacionalizacao",
   "/sobre",
@@ -49,6 +51,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     for (const c of cg) out.push({ url: `${base}/congressos/${c.slug}`, lastModified: c.updatedAt });
     for (const n of ns) out.push({ url: `${base}/noticias/${n.slug}`, lastModified: n.updatedAt });
     for (const c of cm) out.push({ url: `${base}/representacao/${c.slug}` });
+    const cc = await db.select({ slug: concursos.slug, updatedAt: concursos.updatedAt }).from(concursos).where(and(eq(concursos.status, "publicado"), eq(concursos.isDemo, false)));
+    for (const c of cc) out.push({ url: `${base}/concursos/${c.slug}`, lastModified: c.updatedAt });
   } catch {
     // Banco indisponível: devolve apenas as páginas fixas.
   }

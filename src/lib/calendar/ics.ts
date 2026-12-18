@@ -40,7 +40,8 @@ function dateOnly(iso: string) {
   return toIsoDate(new Date(iso)).replace(/-/g, "");
 }
 
-export function buildIcs(items: CalendarItem[], opts: { name: string; siteUrl: string }): string {
+export function buildIcs(items: CalendarItem[], opts: { name: string; siteUrl: string; alarmDays?: number[] }): string {
+  const alarmDays = opts.alarmDays?.length ? opts.alarmDays : [3];
   const now = utc(new Date().toISOString());
   const host = (() => {
     try {
@@ -83,7 +84,7 @@ export function buildIcs(items: CalendarItem[], opts: { name: string; siteUrl: s
     }
     lines.push(`SUMMARY:${escapeText(it.title)}`, `DESCRIPTION:${escapeText(desc)}`, `URL:${url}`, `CATEGORIES:${escapeText(it.category)}`);
     if (it.location) lines.push(`LOCATION:${escapeText(it.location)}`);
-    if (it.isDeadline) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeText(it.title)}`, "TRIGGER:-P3D", "END:VALARM");
+    if (it.isDeadline) for (const d of alarmDays) lines.push("BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeText(it.title)}`, d === 0 ? "TRIGGER:-PT9H" : `TRIGGER:-P${d}D`, "END:VALARM");
     lines.push("END:VEVENT");
   }
   lines.push("END:VCALENDAR");

@@ -31,6 +31,12 @@ export function conversionHref(s: Suggestion): { href: string; target: string; p
       set("officialUrl", s.url);
       if (s.kind === "edital") set("kind", "bolsa");
       return { href: `/admin/oportunidades/novo?${p}`, target: "Edital ou oportunidade", perm: "radar.review" };
+    case "concurso":
+      set("title", s.title);
+      set("institution", s.title);
+      set("requirementsText", notes);
+      set("officialUrl", s.url);
+      return { href: `/admin/concursos/novo?${p}`, target: "Concurso ou processo seletivo", perm: "radar.review" };
     case "defesa":
       set("title", s.title);
       set("abstract", s.description);

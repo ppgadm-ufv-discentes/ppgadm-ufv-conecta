@@ -4,7 +4,7 @@
  */
 import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { calls, congresses, journals, monitorErrors, monitorRuns, opportunities, researchLines, settings, sources } from "@/db/schema";
+import { calls, concursos, congresses, journals, monitorErrors, monitorRuns, opportunities, researchLines, settings, sources } from "@/db/schema";
 import { addDaysIso, todayIso } from "@/lib/dates";
 import { recomputeClassifications, linkIndicatorsToJournal } from "@/lib/classification/service";
 import { notifyTeam } from "@/lib/newsletter/email";
@@ -18,6 +18,9 @@ import { candidateLinks, looksLikeFeed, ojsAnnouncementsUrl, ojsFeedUrls, parseF
 import { FetchError, PoliteFetcher } from "./http";
 import { GENERIC_LINK_RE, OPPORTUNITY_RE, processOpportunityPage } from "./opportunities";
 import { currentSlot, getSchedule } from "./schedule";
+import { processConcursoSource } from "@/lib/concursos/sources";
+import { maintainConcursos } from "@/lib/concursos/maintenance";
+import { sendConcursoAlerts } from "@/lib/concursos/alerts";
 
 export type RunOptions = {
   trigger: "agendado" | "manual" | "api" | "teste";
@@ -166,6 +169,12 @@ async function itemsFromSource(source: SourceRow, fetcher: PoliteFetcher, max: n
 
 async function processSource(source: SourceRow, ctx: PipelineContext & { runId: number | null; maxItems: number }) {
   const result = { found: 0, created: 0, updated: 0, errors: 0 };
+  if (source.target === "concursos") {
+    // Concursos: busca mais restrita por fonte (cada item pode exigir o download do edital em PDF)
+    const r = await processConcursoSource(source, { fetcher: ctx.fetcher, runId: ctx.runId, log: ctx.log, maxItems: Math.min(ctx.maxItems, 8), minRelevance: 20 });
+    for (const e of r.errorList) await logError(ctx.runId, source.id, e.url, e.err);
+    return { found: r.found, created: r.created, updated: r.updated, errors: r.errors };
+  }
   if (source.kind === "congress") {
     if (!source.congressId) throw new Error("Fonte de congresso sem congresso vinculado");
     const res = await ctx.fetcher.get(source.url);
@@ -270,6 +279,11 @@ export async function maintenance(runId: number | null) {
     .set({ status: "encerrado", updatedAt: new Date() })
     .where(and(ne(congresses.status, "encerrado"), lt(sql`coalesce(${congresses.endDate}, ${congresses.startDate})`, today)));
   try {
+    await maintainConcursos(runId);
+  } catch (err) {
+    await logError(runId, null, null, err);
+  }
+  try {
     await applyRetention();
   } catch (err) {
     await logError(runId, null, null, err);
@@ -288,11 +302,13 @@ async function notifyAfterRun(runId: number, summary: RunSummary, trigger: RunOp
       .from(sources)
       .where(and(eq(sources.active, true), eq(sources.consecutiveFailures, 3)));
     const [pending] = await db.select({ n: sql<number>`count(*)::int` }).from(calls).where(eq(calls.status, "pendente_revisao"));
+    const [pendingConc] = await db.select({ n: sql<number>`count(*)::int` }).from(concursos).where(eq(concursos.status, "pendente_revisao"));
     if (!summary.itemsNew && !failing.length) return;
     const site = (process.env.SITE_URL || "http://localhost:3000").replace(/\/$/, "");
     const lines = [
       `Execução #${runId} do monitoramento: ${summary.sourcesChecked} fontes verificadas, ${summary.itemsNew} itens novos, ${summary.itemsUpdated} atualizados.`,
       `Chamadas aguardando revisão: ${pending?.n ?? 0} — ${site}/admin/chamadas`,
+      `Concursos aguardando revisão: ${pendingConc?.n ?? 0} — ${site}/admin/concursos`,
       ...(failing.length ? ["", "Fontes com 3 falhas seguidas (verifique se o endereço mudou):", ...failing.map((f) => `- ${f.name}: ${f.err ?? "erro"}`), `${site}/admin/monitoramento`] : []),
     ];
     await notifyTeam(summary.itemsNew ? `${summary.itemsNew} novo(s) item(ns) encontrados pelo monitoramento` : "Fontes com falhas no monitoramento", lines.join("\n"));
@@ -380,6 +396,14 @@ export async function runMonitor(opts: RunOptions): Promise<RunSummary> {
 
     summary.status = summary.remainingSources && summary.remainingSources > 0 ? "parcial" : summary.errors ? "concluida_com_erros" : "concluida";
     await notifyAfterRun(run.id, summary, opts.trigger);
+    if (opts.trigger === "agendado") {
+      try {
+        const a = await sendConcursoAlerts();
+        if (a.sent || a.skipped) log(`Alertas de concursos: ${a.sent} enviado(s)${a.skipped ? ` — ${a.skipped}` : ""}`);
+      } catch (err) {
+        await logError(run.id, null, null, err);
+      }
+    }
   } catch (err) {
     summary.status = "falhou";
     summary.errors++;

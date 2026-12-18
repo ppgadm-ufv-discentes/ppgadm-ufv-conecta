@@ -88,6 +88,21 @@ export async function saveResource(_prev: SaveState, form: FormData): Promise<Sa
     values.provenance = prov;
   }
 
+  if (def.key === "concursos") {
+    // Campos corrigidos pela equipe ficam protegidos contra sobrescrita do monitoramento
+    const locked = new Set<string>((existing?.lockedFields as string[] | undefined) ?? []);
+    if (existing) for (const f of def.fields) if (f.name !== "isDemo" && JSON.stringify(values[f.name] ?? null) !== JSON.stringify(existing[f.name] ?? null)) locked.add(f.name);
+    values.lockedFields = [...locked];
+    values.pendingChanges = {};
+    values.reviewReasons = [];
+    values.lastVerifiedAt = now;
+    if (values.status === "publicado" && existing?.status !== "publicado") {
+      values.approvedBy = user.id;
+      values.approvedAt = now;
+    }
+    if (isCreate) values.fingerprint = `manual-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
+  }
+
   let savedId: number;
   try {
     if (isCreate) {
@@ -119,6 +134,11 @@ export async function saveResource(_prev: SaveState, form: FormData): Promise<Sa
   }
   if (def.key === "oportunidades" && existing && existing.status !== values.status) {
     await db.insert(history).values({ entity: "opportunity", entityId: savedId, changeType: "status_alterado", oldValue: existing.status as never, newValue: values.status as never, userId: user.id });
+  }
+
+  if (def.key === "concursos") {
+    const changeType = isCreate ? "criada" : existing && existing.status !== values.status ? (values.status === "publicado" ? "publicada" : "status_alterado") : "editada";
+    await db.insert(history).values({ entity: "concurso", entityId: savedId, changeType, oldValue: (existing?.status ?? null) as never, newValue: (values.status ?? null) as never, userId: user.id, note: "Conferência no painel" });
   }
 
   // Registro criado a partir de uma sugestão: guarda o vínculo para rastreabilidade
