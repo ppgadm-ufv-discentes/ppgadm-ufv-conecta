@@ -19,6 +19,7 @@ export function committeeToText(list: CommitteeMember[] | null | undefined) {
 
 const POS_KEYS: [keyof ConcursoPosition, string][] = [
   ["title", "cargo"],
+  ["code", "codigo"],
   ["career", "carreira"],
   ["education", "escolaridade"],
   ["requiredDegree", "formacao"],
@@ -26,17 +27,23 @@ const POS_KEYS: [keyof ConcursoPosition, string][] = [
   ["area", "area"],
   ["experience", "experiencia"],
   ["vacancies", "vagas"],
+  ["reserve", "reserva"],
+  ["reserveCount", "cr"],
   ["salaryBase", "salario"],
+  ["fee", "taxa"],
   ["titleBonus", "rt"],
   ["weeklyHours", "carga"],
+  ["exclusiveDedication", "de"],
+  ["location", "local"],
   ["requirementsPage", "pagina"],
+  ["note", "obs"],
 ];
 
 export function positionsToText(list: ConcursoPosition[] | null | undefined) {
   return (list ?? [])
     .map((p) =>
       POS_KEYS.filter(([k]) => p[k] != null && p[k] !== "")
-        .map(([k, label]) => `${label}: ${p[k]}`)
+        .map(([k, label]) => `${label}: ${typeof p[k] === "boolean" ? (p[k] ? "sim" : "nao") : String(p[k]).replace(/\s+/g, " ")}`)
         .join("\n"),
     )
     .join("\n---\n");
@@ -52,13 +59,16 @@ export function parsePositions(text: string): { list: ConcursoPosition[]; error:
       const key = POS_KEYS.find(([, l]) => l === m[1].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))?.[0];
       if (!key) return { list, error: `Chave desconhecida: “${m[1]}”.` };
       const v = m[2].trim().slice(0, 1000);
-      if (["vacancies", "weeklyHours", "requirementsPage"].includes(key)) {
+      if (["vacancies", "weeklyHours", "requirementsPage", "reserveCount"].includes(key)) {
         const n = Number(v);
-        if (!Number.isInteger(n)) return { list, error: `“${m[1]}” deve ser um número inteiro.` };
+        if (!Number.isInteger(n) || n < 0) return { list, error: `“${m[1]}” deve ser um número inteiro.` };
         p[key] = n;
-      } else if (key === "salaryBase") {
+      } else if (key === "reserve" || key === "exclusiveDedication") {
+        if (!/^(sim|n[aã]o)$/i.test(v)) return { list, error: `“${m[1]}” deve ser sim ou nao.` };
+        p[key] = /^sim$/i.test(v);
+      } else if (key === "salaryBase" || key === "fee") {
         const n = Number(v.replace(/[^\d,.]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
-        if (!Number.isFinite(n)) return { list, error: "Salário inválido." };
+        if (!Number.isFinite(n)) return { list, error: `“${m[1]}”: valor inválido.` };
         p[key] = n;
       } else p[key] = v;
     }

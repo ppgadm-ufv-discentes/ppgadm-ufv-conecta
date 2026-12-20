@@ -213,22 +213,25 @@ export function extractConcurso(input: PagedText, title = ""): ExtractedConcurso
   };
 
   // Número e ano do edital
-  const titleNum = /edital\s*(?:[–-]\s*)?(?:interno\s*|normativo\s*|de abertura\s*|complementar\s*|de selecao\s*)?(?:n[ºo°.]*\s*|numero\s*)?(\d{1,4})(?:\s*[/-]\s*|,? de \d{1,2}(?:º|o)? de [a-z]+ de )(20\d{2})/.exec(fold(title));
-  const num = titleNum ? null : find(doc, /edital\s*(?:[–-]\s*)?(?:interno\s*|normativo\s*|de abertura\s*|complementar\s*|de selecao\s*)?(?:n[ºo°.]*\s*|numero\s*)?(\d{1,4})(?:\s*[/-]\s*|,? de \d{1,2}(?:º|o)? de [a-z]+ de )(20\d{2})/);
-  const nm = titleNum ?? num?.match;
+  const titleNum = /edital\s*(?:[–:-]\s*)?(?:interno\s*|normativo\s*|de abertura\s*|complementar\s*|de selecao\s*|(?:progep|prograd|dgp|segep|prorh|proad|gr|reitoria)\s*)?(?:n[ºo°.]*\s*|numero\s*)?(\d{1,4})(?:\s*[/-]\s*|,? de \d{1,2}(?:º|o)? de [a-z]+ de )(20\d{2})/.exec(fold(title));
+  const num = titleNum ? null : find(doc, /edital\s*(?:[–:-]\s*)?(?:interno\s*|normativo\s*|de abertura\s*|complementar\s*|de selecao\s*|(?:progep|prograd|dgp|segep|prorh|proad|gr|reitoria)\s*)?(?:n[ºo°.]*\s*|numero\s*)?(\d{1,4})(?:\s*[/-]\s*|,? de \d{1,2}(?:º|o)? de [a-z]+ de )(20\d{2})/);
+  const yearFirst = /^\s*(20\d{2})\/(\d{1,4})\b/.exec(title); // "2026/34 - Professor Substituto"
+  const nm = yearFirst ? [yearFirst[0], yearFirst[2], yearFirst[1]] : (titleNum ?? num?.match);
   if (nm) {
     r.editalNumber = nm[1].replace(/^0+(?=\d)/, "");
     r.editalYear = Number(nm[2]);
-    evidence.edital = num ? ev(num, 160) : { snippet: clean(title), page: null };
+    evidence.edital = num && !yearFirst ? ev(num, 160) : { snippet: clean(title), page: null };
   }
 
   // Vagas: "total de N vagas" tem prioridade; senão, a maior menção plausível.
-  const total = find(doc, /total de\s*(\d{1,5})\s*(?:\(\s*[a-z ]+\)\s*)?vagas|total de vagas\W{0,6}(\d{1,5})\b/);
+  const total = find(doc, /\(\s*(\d{1,5})\s*imediatas?\b|total de\s*(\d{1,5})\s*(?:\(\s*[a-z ]+\)\s*)?vagas|total de vagas\W{0,6}(\d{1,5})\b/);
   if (total) {
-    r.vacancies = Number(total.match[1] ?? total.match[2]);
+    r.vacancies = Number(total.match[1] ?? total.match[2] ?? total.match[3]);
     evidence.vagas = ev(total);
   } else {
-    const hits = findAll(doc, /(\d{1,5})\s*(?:\(\s*[a-z ]+\)\s*)?vagas?\b/, 80).filter((h) => Number(h.match[1]) > 0 && Number(h.match[1]) < 20000);
+    const hits = findAll(doc, /(\d{1,5})\s*(?:\(\s*[a-z ]+\)\s*)?vagas?\b/, 80).filter((h) => Number(h.match[1]) > 0 && Number(h.match[1]) < 20000)
+      // "Edital 1/2026" seguido de "Vagas": o ano não é quantidade
+      .filter((h) => !(/^20[2-4]\d$/.test(h.match[1]) && /\/\s*$/.test(fold(doc.pages.join("\n")).slice(Math.max(0, h.index - 3), h.index))));
     if (hits.length) {
       const best = hits.reduce((a, b) => (Number(b.match[1]) > Number(a.match[1]) ? b : a));
       r.vacancies = Number(best.match[1]);
@@ -320,17 +323,20 @@ export function extractConcurso(input: PagedText, title = ""): ExtractedConcurso
   }
 
   // Isenção de taxa
-  const isen = find(doc, /(pedido|solicitacao|requerimento)s? de isencao/);
+  // "Resultado do pedido de isenção" e "divulgação dos locais de prova" têm datas próprias, que não são o prazo nem a prova
+  const folded = doc.pages.map(fold);
+  const about = (h: Hit) => (folded[(h.page ?? 1) - 1] ?? folded[0] ?? "").slice(Math.max(0, h.index - 70), h.index).split(/\d{2}\/\d{2}\/\d{4}/).pop()!;
+  const isen = findAll(doc, /(pedido|solicitacao|requerimento)s? de isencao/, 10).find((h) => !/resultado|recurso|divulgacao|analise/.test(about(h))) ?? null;
   if (isen) {
     const ds = datesAfter(isen, 300);
     if (ds.length) {
-      r.exemptionEnd = ds[ds.length - 1].iso;
+      r.exemptionEnd = (ds[1] ?? ds[0]).iso;
       evidence.isencao = ev(isen, 280);
     }
   }
 
   // Data das provas
-  const prova = findAll(doc, /(prova (objetiva|escrita|didatica|discursiva)|provas objetivas|aplicacao das provas|data (provavel|prevista) d[ae] (aplicacao d[ae] )?provas?)/, 20);
+  const prova = findAll(doc, /(prova (objetiva|escrita|didatica|discursiva)|provas objetivas|aplicacao das provas|data (provavel|prevista) d[ae] (aplicacao d[ae] )?provas?)/, 20).filter((h) => !/divulgacao|\blocais\b|gabarito|recurso|resultado|convocacao/.test(about(h)));
   for (const h of prova) {
     const ds = datesAfter(h, 220);
     if (ds.length) {

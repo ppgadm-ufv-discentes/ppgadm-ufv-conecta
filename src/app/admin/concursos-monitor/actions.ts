@@ -10,6 +10,10 @@ import { processConcursoCandidate } from "@/lib/concursos/pipeline";
 import { FetchError, PoliteFetcher } from "@/lib/monitor/http";
 import { isMonitorRunning, runMonitor } from "@/lib/monitor/runner";
 import { isHttpUrl } from "@/lib/text";
+import { revalidatePath } from "next/cache";
+import { history } from "@/db/schema";
+import { canPublish } from "@/lib/admin/access";
+import { getResource } from "@/lib/admin/resources";
 
 /** Busca manual: executa só as fontes de concursos (em segundo plano, após a resposta). */
 export async function runConcursosAction() {
@@ -20,7 +24,7 @@ export async function runConcursosAction() {
   const budget = Number(process.env.CRON_TIME_BUDGET_MS ?? 240_000) || 240_000;
   after(async () => {
     try {
-      await runMonitor({ trigger: "manual", userId: user.id, sourceIds: ids, timeBudgetMs: budget });
+      await runMonitor({ trigger: "manual", userId: user.id, sourceIds: ids, watchConcursos: true, timeBudgetMs: budget });
     } catch (err) {
       console.error("[concursos/run]", err);
     }
@@ -60,6 +64,32 @@ export async function checkConcursoUrlAction(form: FormData) {
   }
   await audit(user.id, "verificar_url", "concursos", id);
   redirect(`/admin/concursos/${id}`);
+}
+
+/** Ações rápidas da lista: publicar (só registros conferidos), destacar, arquivar e reabrir. */
+export async function manageConcursoAction(form: FormData) {
+  const user = await requirePermission("radar.review");
+  const back = (q: string): never => redirect(`/admin/concursos-monitor?${q}#gerenciar`);
+  if (!canPublish(user, getResource("concursos")!)) back("erro=permissao");
+  const id = Number(form.get("concursoId"));
+  const op = String(form.get("operacao") ?? "");
+  const [c] = Number.isInteger(id) ? await db.select().from(concursos).where(eq(concursos.id, id)) : [];
+  if (!c) return back("erro=nao-encontrado");
+  const now = new Date();
+  const patch: Partial<typeof concursos.$inferInsert> = { updatedAt: now };
+  if (op === "publicar") {
+    if (!c.confirmedOfficial) back("erro=nao-conferido");
+    Object.assign(patch, { status: "publicado", approvedBy: user.id, approvedAt: now, reviewReasons: [] });
+  } else if (op === "destacar") patch.featured = true;
+  else if (op === "remover-destaque") patch.featured = false;
+  else if (op === "arquivar") Object.assign(patch, { status: "arquivado", featured: false });
+  else return back("erro=operacao");
+  await db.update(concursos).set(patch).where(eq(concursos.id, id));
+  const type = op === "publicar" ? "publicada" : op === "arquivar" ? "status_alterado" : "editada";
+  await db.insert(history).values({ entity: "concurso", entityId: id, changeType: type, oldValue: c.status as never, newValue: (patch.status ?? c.status) as never, userId: user.id, note: `Painel: ${op.replace("-", " ")}` });
+  await audit(user.id, op.replace("-", "_"), "concursos", id);
+  revalidatePath("/", "layout");
+  back("ok=gerenciado");
 }
 
 /** Marca um registro como duplicado (descartado), mantendo o outro. */

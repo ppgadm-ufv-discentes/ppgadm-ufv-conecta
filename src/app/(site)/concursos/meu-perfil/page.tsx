@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MyOpportunities, ProfileForm, type CompatConcurso } from "@/components/concursos/Profile";
-import { Disclaimer } from "@/components/concursos/shared";
+import { CompatNote, Disclaimer } from "@/components/concursos/shared";
 import { PageHeader } from "@/components/ui";
 import { searchConcursos } from "@/lib/concursos/queries";
 
@@ -40,6 +40,7 @@ export default async function MeuPerfilPage() {
         <p className="small">
           Quer receber estes avisos por e-mail? Ative os alertas de concursos nas <Link href="/boletim">preferências do boletim PPGADM em Agenda</Link> (com seu consentimento).
         </p>
+        <CompatNote />
         <Disclaimer />
       </div>
     </>

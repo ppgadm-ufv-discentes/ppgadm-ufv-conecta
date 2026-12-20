@@ -2,16 +2,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { AddToCalendar } from "@/components/AddToCalendar";
+import { ShareButtons } from "@/components/ShareButtons";
 import { Checklist, CompareButton, FavButton, TitleSimulator, TrackPanel } from "@/components/concursos/LocalTools";
 import { MyCompat } from "@/components/concursos/Profile";
-import { brl, CompatTag, Disclaimer, natureLabel, salaryRange, StageTag } from "@/components/concursos/shared";
+import { Badges } from "@/components/concursos/OpportunityViews";
+import { brl, CompatNote, CompatTag, Disclaimer, natureLabel, salaryRange } from "@/components/concursos/shared";
 import { DateText, DaysLeft, Ext, Notice, PageHeader, V } from "@/components/ui";
 import type { ConcursoEvidence } from "@/db/schema";
 import { concursoItems } from "@/lib/calendar/items";
 import { CAREERS, EDUCATION, INSTITUTION_TYPES, REGIMES, SPHERES, STAGES, STANDARD_PROFILES, UF_NAME, UNCONFIRMED_STAGES } from "@/lib/concursos/catalog";
 import { standardCompat } from "@/lib/concursos/compat";
 import { bumpUsage, compatInput, concursoHistory, getConcursoBySlug, isOpen } from "@/lib/concursos/queries";
+import { toOpportunities } from "@/lib/concursos/opportunities";
 import { formatDateIso } from "@/lib/dates";
+import { siteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +32,8 @@ const CHANGE_LABEL: Record<string, string> = {
   conteudo_alterado: "Dados do edital alterados",
   status_alterado: "Situação alterada",
   retificacao: "Retificação publicada",
+  documento_novo: "Novo documento na página oficial",
+  prorrogacao: "Inscrições prorrogadas",
   arquivado: "Arquivado",
   publicada: "Publicado após conferência",
   editada: "Corrigido pela equipe",
@@ -66,6 +72,7 @@ export default async function ConcursoPage({ params }: { params: Params }) {
   const compat = standardCompat(compatInput(c));
   const cal = concursoItems(c);
   const open = isOpen(c);
+  const ops = toOpportunities(c);
   const unconfirmed = UNCONFIRMED_STAGES.has(c.stage);
 
   return (
@@ -83,8 +90,7 @@ export default async function ConcursoPage({ params }: { params: Params }) {
       <div className="container layout-2col">
         <article>
           <p>
-            <StageTag stage={c.stage} confirmed={c.confirmedOfficial} />
-            {c.status === "arquivado" && <span className="tag tag-closed">Arquivado (histórico)</span>}
+            <Badges o={{ c, phase: ops[0].phase, vacancies: c.vacancies, reserve: !!c.reserveList }} />
           </p>
           {unconfirmed && <Notice kind="warn">Este concurso está {STAGES[c.stage].toLowerCase()}. Ainda não há edital: datas, vagas e requisitos podem mudar ou não se confirmar.</Notice>}
           {!c.confirmedOfficial && !unconfirmed && (
@@ -97,9 +103,8 @@ export default async function ConcursoPage({ params }: { params: Params }) {
 
           {c.summary && (
             <section aria-labelledby="h-resumo">
-              <h2 id="h-resumo">Resumo</h2>
+              <h2 id="h-resumo">Observações</h2>
               <p>{c.summary}</p>
-              <p className="small muted">Resumo montado automaticamente a partir dos dados extraídos do edital.</p>
             </section>
           )}
 
@@ -125,8 +130,14 @@ export default async function ConcursoPage({ params }: { params: Params }) {
               <Row label="Banca organizadora">
                 <V value={c.organizer} />
               </Row>
-              <Row label="Vagas" ev={ev.vagas}>
+              {unconfirmed && (
+                <Row label="Situação da autorização">
+                  <V value={c.authorizationText} />
+                </Row>
+              )}
+              <Row label="Vagas imediatas" ev={ev.vagas}>
                 <V value={c.vacancies} />
+                {c.positions?.length ? <div className="small muted">Soma dos cargos listados abaixo, sem cadastro de reserva.</div> : null}
               </Row>
               <Row label="Cadastro de reserva" ev={ev.cadastroReserva}>
                 <V value={yesNo(c.reserveList)} />
@@ -175,7 +186,12 @@ export default async function ConcursoPage({ params }: { params: Params }) {
                 {c.registrationStart || c.registrationEnd ? (
                   <>
                     {c.registrationStart ? <>de {formatDateIso(c.registrationStart)} </> : null}
-                    {c.registrationEnd ? <>até {formatDateIso(c.registrationEnd)}</> : null}
+                    {c.registrationEnd ? (
+                      <>
+                        até {formatDateIso(c.registrationEnd)}
+                        {c.registrationEndTime ? `, ${c.registrationEndTime}` : ""}
+                      </>
+                    ) : null}
                     {open && c.registrationEnd ? (
                       <>
                         {" "}
@@ -239,32 +255,42 @@ export default async function ConcursoPage({ params }: { params: Params }) {
                   <thead>
                     <tr>
                       <th scope="col">Cargo</th>
-                      <th scope="col">Área</th>
-                      <th scope="col">Vagas</th>
+                      <th scope="col">Área ou lotação</th>
+                      <th scope="col">Vagas imediatas</th>
+                      <th scope="col">Cadastro de reserva</th>
+                      <th scope="col">Taxa</th>
                       <th scope="col">Remuneração básica</th>
                       <th scope="col">Requisitos (trecho do edital)</th>
                     </tr>
                   </thead>
                   <tbody>
                     {c.positions.map((p, i) => (
-                      <tr key={i}>
+                      <tr key={i} id={`cargo-${i + 1}`} className="anchor-target">
                         <td>
                           {p.title}
-                          {p.education ? <div className="small muted">{EDUCATION[p.education]}</div> : null}
+                          {p.code ? <span className="small muted"> (cód. {p.code})</span> : null}
+                          {ops[i]?.title.minimum ? <div className="small muted">Mínimo: {EDUCATION[ops[i].title.minimum!]}</div> : null}
                         </td>
                         <td>
-                          <V value={p.area} />
+                          <V value={[p.area, p.location].filter(Boolean).join(" · ") || null} />
                         </td>
                         <td>
                           <V value={p.vacancies} />
                         </td>
                         <td>
+                          <V value={p.reserve ? p.reserveCount ?? "Sim" : p.reserve === false ? "Não" : null} />
+                        </td>
+                        <td>
+                          <V value={p.fee === 0 ? "Gratuita" : brl(p.fee)} />
+                        </td>
+                        <td>
                           <V value={brl(p.salaryBase)} />
-                          {p.titleBonus ? <div className="small">RT: {p.titleBonus}</div> : null}
+                          {p.titleBonus ? <div className="small">Com titulação: {p.titleBonus}</div> : null}
                         </td>
                         <td className="small">
                           <V value={[p.requiredDegree, p.requiredTitle].filter(Boolean).join(" — ") || null} />
                           {p.requirementsPage ? <span className="muted"> (p. {p.requirementsPage})</span> : null}
+                          {p.note ? <div className="muted">{p.note}</div> : null}
                         </td>
                       </tr>
                     ))}
@@ -312,7 +338,7 @@ export default async function ConcursoPage({ params }: { params: Params }) {
                 </tbody>
               </table>
             </div>
-            <Disclaimer />
+            <CompatNote />
           </section>
 
           {c.syllabus && (
@@ -354,6 +380,7 @@ export default async function ConcursoPage({ params }: { params: Params }) {
               </ul>
             )}
           </section>
+          <Disclaimer />
         </article>
 
         <aside aria-label="Ações">
@@ -364,6 +391,10 @@ export default async function ConcursoPage({ params }: { params: Params }) {
               <CompareButton id={c.id} />
             </div>
             <p className="small muted">Favoritos e comparações ficam guardados apenas neste navegador.</p>
+          </section>
+          <section className="box">
+            <h2 className="h-small">Compartilhar</h2>
+            <ShareButtons url={`${siteUrl().replace(/\/$/, "")}/concursos/${c.slug}`} title={`${c.title}, ${c.institution}`} />
           </section>
           {cal.length > 0 && (
             <section className="box">

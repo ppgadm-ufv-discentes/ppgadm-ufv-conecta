@@ -10,6 +10,7 @@ export const metadata = { title: "Como funciona o monitoramento de concursos" };
 
 const KIND: Record<string, string> = {
   html: "Página oficial",
+  agregador: "Agregador (somente descoberta)",
   rss: "Feed RSS",
   pci: "Agregador (somente descoberta)",
   querido_diario: "Diários oficiais municipais (API Querido Diário)",
@@ -36,8 +37,8 @@ export default async function ComoFuncionaPage() {
           informação foi tirada. O sistema respeita o arquivo robots.txt de cada site, espaça as requisições e não contorna bloqueios, CAPTCHAs ou áreas com login.
         </p>
         <p>
-          Também são detectadas retificações, prorrogações de inscrição, suspensões e cancelamentos. Mudanças em itens já publicados ficam registradas no histórico de cada concurso; as que
-          não vêm de fonte oficial aguardam conferência da equipe. Concursos encerrados são arquivados 60 dias após a última data conhecida e continuam disponíveis no histórico de editais.
+          A página oficial de cada concurso publicado e ainda em andamento também é relida para detectar documentos novos, retificações, prorrogações, suspensões e cancelamentos. Prorrogações e retificações publicadas na página oficial
+          do edital entram com registro no histórico; suspensões, cancelamentos e informações duvidosas aguardam conferência da equipe. Concursos encerrados são arquivados 60 dias após a última data conhecida e continuam disponíveis no histórico de editais.
         </p>
         <h2>Conferência humana</h2>
         <p>
@@ -59,7 +60,7 @@ export default async function ComoFuncionaPage() {
               {list.map((s) => (
                 <tr key={s.id}>
                   <td>{s.name}</td>
-                  <td>{KIND[s.kind] ?? s.kind}</td>
+                  <td>{(s.kind === "html" && !s.official ? KIND.agregador : KIND[s.kind]) ?? s.kind}</td>
                   <td>
                     {!s.active ? (s.kind === "search" && !braveKey ? "Inativa (depende de chave de API não configurada)" : "Inativa") : s.consecutiveFailures > 0 ? "Ativa, com falhas recentes" : "Ativa"}
                   </td>

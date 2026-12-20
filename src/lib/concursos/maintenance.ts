@@ -22,7 +22,8 @@ export async function maintainConcursos(runId: number | null) {
   const lastDate = sql`greatest(coalesce(${concursos.examDate}, ${concursos.registrationEnd}), coalesce(${concursos.registrationEnd}, ${concursos.examDate}))`;
   const archived = await db
     .update(concursos)
-    .set({ status: "arquivado", updatedAt: new Date() })
+    // Já estava público: mantém a marca de aprovação, que o arquivo público exige
+    .set({ status: "arquivado", approvedAt: sql`coalesce(${concursos.approvedAt}, now())`, updatedAt: new Date() })
     .where(and(eq(concursos.status, "publicado"), sql`${lastDate} is not null`, lt(lastDate, limit)))
     .returning({ id: concursos.id });
   for (const c of archived) await db.insert(history).values({ entity: "concurso", entityId: c.id, changeType: "arquivado", runId, note: "Arquivado 60 dias após a última data do edital" });

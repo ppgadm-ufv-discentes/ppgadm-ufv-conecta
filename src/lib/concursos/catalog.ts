@@ -161,6 +161,13 @@ export const ORGANIZERS: { name: string; re: RegExp }[] = [
   { name: "Objetiva Concursos", re: /objetiva concursos/i },
   { name: "Ibade", re: /\bibade\b/i },
   { name: "Fafipa", re: /\bfafipa\b/i },
+  { name: "Cotec/Fadenor", re: /\bcotec\b|\bfadenor\b/i },
+  { name: "Fumarc", re: /\bfumarc\b/i },
+  { name: "Acafe", re: /\bacafe\b/i },
+  { name: "IESES", re: /\bieses\b/i },
+  { name: "IBGP", re: /\bibgp\b/i },
+  { name: "Instituto Access", re: /instituto access|\baccess\.org\.br/i },
+  { name: "Elo Assessoria e Serviços", re: /elo assessoria/i },
 ];
 
 /** Perfis-padrão usados na análise de compatibilidade (seção 7 da especificação). */

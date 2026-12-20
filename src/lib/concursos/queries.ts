@@ -3,12 +3,13 @@
  * (centenas a poucos milhares de editais conferidos) permite filtros combinados e compatibilidade calculada
  * na leitura, sempre a partir do texto do edital.
  */
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { concursos, history } from "@/db/schema";
+import { concursos, history, sources } from "@/db/schema";
 import { todayIso } from "@/lib/dates";
 import { fold } from "@/lib/text";
 import { FEDERAL_EDUCATION_TYPES, UF_REGION, UNCONFIRMED_STAGES } from "./catalog";
+import { toOpportunities, type Opportunity } from "./opportunities";
 import { adminCompatLevel, overallCompat, relevanceTags, standardProfile, type CompatLevel } from "./compat";
 
 export type ConcursoRow = typeof concursos.$inferSelect;
@@ -39,7 +40,8 @@ export type ConcursoFilters = {
   ordem?: "prazo" | "remuneracao" | "publicacao" | "compatibilidade";
 };
 
-export const PUBLIC_STATUSES = ["publicado", "arquivado"];
+/** Visível ao público: publicados e arquivados que passaram pela aprovação. Pendentes vencidos são arquivados sem aparecer. */
+const isPublic = () => or(eq(concursos.status, "publicado"), and(eq(concursos.status, "arquivado"), isNotNull(concursos.approvedAt)))!;
 
 export function isOpen(c: Pick<ConcursoRow, "stage" | "registrationEnd" | "registrationStart">, today = todayIso()) {
   if (c.stage !== "edital_publicado") return false;
@@ -60,7 +62,7 @@ export async function searchConcursos(f: ConcursoFilters): Promise<ConcursoListI
   const rows = await db
     .select()
     .from(concursos)
-    .where(situacao === "arquivados" ? eq(concursos.status, "arquivado") : eq(concursos.status, "publicado"));
+    .where(situacao === "arquivados" ? and(eq(concursos.status, "arquivado"), isNotNull(concursos.approvedAt)) : eq(concursos.status, "publicado"));
   const today = todayIso();
   const q = f.q ? fold(f.q) : null;
   const out: ConcursoListItem[] = [];
@@ -124,7 +126,7 @@ export async function getConcursoBySlug(slug: string) {
   const [c] = await db
     .select()
     .from(concursos)
-    .where(and(eq(concursos.slug, slug), inArray(concursos.status, PUBLIC_STATUSES)));
+    .where(and(eq(concursos.slug, slug), isPublic()));
   return c ?? null;
 }
 
@@ -133,7 +135,7 @@ export async function getConcursosByIds(ids: number[]) {
   return db
     .select()
     .from(concursos)
-    .where(and(inArray(concursos.id, ids.slice(0, 50)), inArray(concursos.status, PUBLIC_STATUSES)));
+    .where(and(inArray(concursos.id, ids.slice(0, 50)), isPublic()));
 }
 
 /** Histórico público: só mudanças de conteúdo do edital (sem notas internas da equipe). */
@@ -145,6 +147,20 @@ export async function concursoHistory(id: number) {
     .orderBy(desc(history.createdAt))
     .limit(40);
   return rows.filter((h) => h.changeType !== "alteracao_detectada");
+}
+
+/** Todos os cargos dos editais publicados e arquivados, um item por cargo. */
+export async function loadOpportunities(now = new Date()): Promise<Opportunity[]> {
+  const rows = await db.select().from(concursos).where(isPublic());
+  return rows.flatMap((c) => toOpportunities(c, now));
+}
+
+/** Situação da coleta automática de concursos, exibida na página pública. */
+export async function concursoSourcesStatus() {
+  const rows = await db.select({ active: sources.active, at: sources.lastSuccessAt }).from(sources).where(eq(sources.target, "concursos"));
+  const times = rows.map((r) => (r.at ? +r.at : 0));
+  const last = Math.max(0, ...times);
+  return { active: rows.filter((r) => r.active).length, lastSuccessAt: last ? new Date(last) : null };
 }
 
 export async function concursoFacets() {

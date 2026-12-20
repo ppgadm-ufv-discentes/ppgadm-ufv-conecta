@@ -47,7 +47,7 @@ export default async function EditResourcePage({ params, searchParams }: { param
   const publicUrl = def.publicUrl?.(row) ?? null;
   const title = String(row.title ?? row.name ?? row.label ?? row.studentName ?? `#${id}`);
 
-  const entityName = def.key === "congressos" ? "congress" : def.key === "oportunidades" ? "opportunity" : def.key === "periodicos" ? "journal" : null;
+  const entityName = def.key === "congressos" ? "congress" : def.key === "oportunidades" ? "opportunity" : def.key === "periodicos" ? "journal" : def.key === "concursos" ? "concurso" : null;
   const hist = entityName ? await db.select().from(history).where(and(eq(history.entity, entityName), eq(history.entityId, id))).orderBy(desc(history.id)).limit(30) : [];
 
   return (

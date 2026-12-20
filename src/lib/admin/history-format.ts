@@ -26,6 +26,20 @@ const FIELD_LABELS: Record<string, string> = {
   resultsDate: "Divulgação de resultados",
   startDate: "Início do evento",
   endDate: "Término do evento",
+  registrationStart: "Início das inscrições",
+  registrationEnd: "Fim das inscrições",
+  registrationEndTime: "Horário-limite",
+  exemptionEnd: "Isenção até",
+  examDate: "Provas",
+  stage: "Etapa",
+  positions: "Cargos",
+  vacancies: "Vagas imediatas",
+  featured: "Destaque",
+  extended: "Prorrogado",
+  editalUrl: "Edital",
+  registrationUrl: "Página de inscrição",
+  rectifications: "Retificações",
+  feeText: "Taxa de inscrição",
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

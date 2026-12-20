@@ -11,7 +11,7 @@ const INSTITUTION_RULES: [string, RegExp][] = [
   ["cefet", /\bcefet\b|centro federal de educacao tecnologica/],
   ["instituto_federal", /instituto federal|\bif[ -]?[a-z]{2,8}\b(?=.*(educacao|ciencia|tecnologia|campus))|\bifsudestemg\b|\bifmg\b|\bifsp\b|\bifrs\b|\bifba\b|\bifce\b|\bifpe\b|\bifsc\b|\bifpr\b|\bifgo\b|\bifrn\b/],
   ["universidade_federal", /universidade federal|\buf[a-z]{1,4}\b|\bunifesp\b|\bunb\b|\bunirio\b|\bunifal\b|\bunipampa\b|\bunila\b|\bunilab\b|\bufvjm\b|\butfpr\b|universidade tecnologica federal|fundacao universidade federal/],
-  ["universidade_estadual", /universidade estadual|\bue[a-z]{1,4}\b|\bunesp\b|\bunicamp\b|\busp\b|\buerj\b|\bunimontes\b|\buemg\b|\budesc\b|\buneb\b/],
+  ["universidade_estadual", /universidade estadual|universidade do estado|\bue[a-z]{1,4}\b|\bunesp\b|\bunicamp\b|\busp\b|\buerj\b|\bunimontes\b|\buemg\b|\budesc\b|\buneb\b/],
   ["camara_municipal", /camara municipal|camara de vereadores/],
   ["prefeitura", /prefeitura|municipio de|secretaria municipal/],
   ["assembleia_legislativa", /assembleia legislativa|\bale[a-z]{1,2}\b/],
@@ -118,10 +118,15 @@ export const NAV_LINK_RE = /^(in[ií]cio|home|contato|contatos|nosso portf[oó]l
 /** Rótulo de link que aponta para o edital de abertura (e não para resultados, retificações etc.). */
 export function isMainEditalLink(label: string, href: string): boolean {
   const l = f(label);
+  // Edital consolidado: "Edital (conforme a 2ª retificação)", "Edital 1/2026 - retificado pelo edital 2/2026"
+  if (/^edital\b.*(conforme|consolidad|retificado pel)/.test(l) && !/resultado|anexo/.test(l)) return true;
   if (/retifica|resultado|convoca|recurso|gabarito|homologa|classifica|aditivo|errata|cronograma|inscritos|relatorio|ata\b|anexo/.test(l)) return false;
   return /^edital\b|edital (de abertura|normativo|completo|do concurso|do processo|n[º°o.]|\d)|^(baixar|ver|acessar) (o )?edital/.test(l) || (/edital/.test(f(href)) && /\.pdf($|\?)/i.test(href) && !/retifica|resultado|convoca/.test(f(href)));
 }
 
 export function isRectificationLink(label: string): boolean {
-  return /retifica|errata|aditivo|prorroga/.test(f(label));
+  const l = f(label);
+  // Documentos republicados "conforme a 2ª retificação" não são a retificação em si
+  if (/conforme .{0,12}retifica|retificado pel/.test(l)) return false;
+  return /retifica|errata|aditivo|prorroga/.test(l);
 }

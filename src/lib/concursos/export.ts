@@ -2,7 +2,9 @@ import Papa from "papaparse";
 import { PDFDocument, rgb, StandardFonts } from "pdf-lib";
 import { pdfSafe } from "@/lib/calendar/pdf";
 import { buildXlsx } from "@/lib/xlsx";
-import { CAREERS, COMPAT_LEVELS, EDUCATION, NATURES, SPHERES, STAGES } from "./catalog";
+import { CAREERS, COMPAT_LEVELS, EDUCATION, NATURES, REGIMES, SPHERES, STAGES } from "./catalog";
+import type { Opportunity } from "./opportunities";
+import { badgesFor } from "./opportunities";
 import type { ConcursoListItem } from "./queries";
 
 const br = (iso: string | null) => (iso ? iso.split("-").reverse().join("/") : "");
@@ -138,4 +140,61 @@ export async function toPdf(rows: ConcursoListItem[], site: string, subtitle: st
   }
   if (rows.length > 300) draw(`… e mais ${rows.length - 300} oportunidade(s). Use os filtros para reduzir a lista.`, 9);
   return doc.save();
+}
+
+/** Exportação por cargo: uma linha por cargo, com as vagas imediatas separadas do cadastro de reserva. */
+export const OPPORTUNITY_HEADER = [
+  "Instituição", "Sigla", "Cargo", "Código", "Área", "Edital", "Tipo de seleção", "Esfera", "UF", "Município", "Lotação", "Situação", "Formação exigida", "Titulação mínima exigida", "Vagas imediatas", "Cadastro de reserva", "Vagas em cadastro de reserva", "Vencimento básico (R$)", "Remuneração com titulação", "Benefícios", "Carga horária semanal", "Vínculo", "Taxa (R$)", "Isenção até", "Inscrições de", "Inscrições até", "Provas", "Banca", "Edital (URL)", "Página oficial", "Página de inscrição", "Página no portal", "Última verificação",
+];
+
+export function opportunityRows(items: Opportunity[], site: string) {
+  return items.map((o) => {
+    const { c, p } = o;
+    return [
+      c.institution,
+      c.institutionAcronym ?? "",
+      p.title,
+      p.code ?? "",
+      p.area ?? "",
+      c.editalNumber ? `${c.editalNumber}${c.editalYear ? `/${c.editalYear}` : ""}` : "",
+      NATURES[c.nature] ?? c.nature,
+      c.sphere ? SPHERES[c.sphere] : "",
+      c.uf ?? "",
+      c.municipality ?? "",
+      p.location ?? "",
+      badgesFor(o).map((b) => b.label).join("; "),
+      o.requirement ?? "",
+      o.title.minimum ? EDUCATION[o.title.minimum] : "",
+      o.vacancies ?? "",
+      o.reserve ? "Sim" : p.reserve === false ? "Não" : "",
+      o.reserveCount ?? "",
+      o.salary ?? "",
+      p.titleBonus ?? c.titleBonusText ?? "",
+      c.benefits ?? "",
+      o.weeklyHours ?? "",
+      c.regime ? REGIMES[c.regime] : "",
+      o.free ? 0 : o.fee ?? "",
+      br(c.exemptionEnd),
+      br(c.registrationStart),
+      br(c.registrationEnd),
+      br(c.examDate),
+      c.organizer ?? "",
+      c.editalUrl ?? "",
+      c.officialUrl ?? "",
+      c.registrationUrl ?? "",
+      `${site}/concursos/${c.slug}`,
+      c.lastVerifiedAt ? c.lastVerifiedAt.toISOString().slice(0, 10) : "",
+    ];
+  });
+}
+
+/** Números com vírgula decimal e textos neutralizados contra fórmulas de planilha. */
+const csvCell = (v: string | number) => (typeof v === "number" ? String(v).replace(".", ",") : /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+
+export function opportunitiesCsv(items: Opportunity[], site: string) {
+  return "\ufeff" + Papa.unparse([OPPORTUNITY_HEADER, ...opportunityRows(items, site).map((r) => r.map(csvCell))], { delimiter: ";" });
+}
+
+export function opportunitiesXlsx(items: Opportunity[], site: string) {
+  return buildXlsx("Concursos", OPPORTUNITY_HEADER, opportunityRows(items, site));
 }

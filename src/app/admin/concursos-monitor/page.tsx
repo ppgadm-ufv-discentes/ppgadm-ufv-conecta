@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { and, desc, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { concursos, monitorErrors, sources, usageCounters } from "@/db/schema";
+import { concursos, monitorErrors, monitorRuns, sources, usageCounters } from "@/db/schema";
 import { requirePermission } from "@/lib/auth/session";
 import { STATUS } from "@/lib/concursos/catalog";
 import { addDaysIso, todayIso } from "@/lib/dates";
 import { normalizeTitle, titleSimilarity } from "@/lib/text";
-import { checkConcursoUrlAction, discardDuplicateAction, runConcursosAction } from "./actions";
+import { checkConcursoUrlAction, discardDuplicateAction, manageConcursoAction, runConcursosAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Concursos: coleta e indicadores" };
@@ -25,7 +25,7 @@ export default async function ConcursosMonitorPage({ searchParams }: { searchPar
     db.select({ n }).from(concursos).where(sql`${concursos.pendingChanges} <> '{}'::jsonb`),
     srcIds.length ? db.select().from(monitorErrors).where(inArray(monitorErrors.sourceId, srcIds)).orderBy(desc(monitorErrors.id)).limit(30) : Promise.resolve([]),
     db.select({ key: usageCounters.key, n: sql<number>`sum(${usageCounters.n})::int` }).from(usageCounters).where(and(gte(usageCounters.day, addDaysIso(todayIso(), -30)), sql`${usageCounters.key} like 'concursos:%'`)).groupBy(usageCounters.key),
-    db.select({ id: concursos.id, title: concursos.title, institution: concursos.institution, editalNumber: concursos.editalNumber, editalYear: concursos.editalYear, status: concursos.status, confirmedOfficial: concursos.confirmedOfficial }).from(concursos).where(ne(concursos.status, "descartado")),
+    db.select({ id: concursos.id, title: concursos.title, institution: concursos.institution, editalNumber: concursos.editalNumber, editalYear: concursos.editalYear, status: concursos.status, confirmedOfficial: concursos.confirmedOfficial, featured: concursos.featured, registrationEnd: concursos.registrationEnd, pendingChanges: concursos.pendingChanges }).from(concursos).where(ne(concursos.status, "descartado")).orderBy(desc(concursos.id)),
   ]);
   // Possíveis duplicados: mesma instituição e mesmo edital, ou títulos muito parecidos
   const dups: [typeof rows[number], typeof rows[number]][] = [];
@@ -36,6 +36,9 @@ export default async function ConcursosMonitorPage({ searchParams }: { searchPar
       const sameEdital = a.editalNumber && a.editalNumber === b.editalNumber && a.editalYear === b.editalYear && normalizeTitle(a.institution) === normalizeTitle(b.institution);
       if (sameEdital || titleSimilarity(normalizeTitle(`${a.institution} ${a.title}`), normalizeTitle(`${b.institution} ${b.title}`)) >= 0.8) dups.push([a, b]);
     }
+  const managed = rows.filter((r) => r.status === "pendente_revisao" || r.status === "publicado");
+  const runs = await db.select().from(monitorRuns).where(sql`${monitorRuns.notes} like '%concurso(s)%' or ${monitorRuns.trigger} = 'manual'`).orderBy(desc(monitorRuns.id)).limit(10);
+  const when = (d: Date | null) => d?.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) ?? "—";
   const count = (st: string) => byStatus.find((r) => r.status === st)?.n ?? 0;
   const erro = typeof sp.erro === "string" ? sp.erro : null;
 
@@ -43,8 +46,18 @@ export default async function ConcursosMonitorPage({ searchParams }: { searchPar
     <div>
       <h1>Concursos: coleta e indicadores</h1>
       {sp.ok === "executando" && <p className="notice notice-ok">Busca iniciada em segundo plano. Atualize esta página em alguns minutos.</p>}
+      {sp.ok === "gerenciado" && <p className="notice notice-ok">Alteração gravada.</p>}
       {sp.ok === "descartado" && <p className="notice notice-ok">Registro marcado como duplicado.</p>}
-      {erro && <p className="notice notice-error">{erro === "em-andamento" ? "Já há uma execução em andamento." : erro === "url" ? "Informe um endereço completo (https://…)." : erro === "sem-fontes" ? "Nenhuma fonte de concursos ativa." : `Não foi possível concluir: ${erro}`}</p>}
+      {erro && <p className="notice notice-error">{erro === "permissao" ? "Seu perfil não pode executar esta ação." : erro === "nao-conferido" ? "Abra o registro, confira os dados no edital e marque “Dados conferidos” antes de publicar." : erro === "em-andamento" ? "Já há uma execução em andamento." : erro === "url" ? "Informe um endereço completo (https://…)." : erro === "sem-fontes" ? "Nenhuma fonte de concursos ativa." : `Não foi possível concluir: ${erro}`}</p>}
+
+      <p className="btn-row">
+        <Link className="btn" href="/admin/concursos/novo">
+          Cadastrar concurso
+        </Link>
+        <Link className="btn btn-secondary" href="/admin/concursos-monitor/importar">
+          Importar JSON ou CSV
+        </Link>
+      </p>
 
       <h2>Indicadores</h2>
       <div className="table-wrap">
@@ -90,6 +103,101 @@ export default async function ConcursosMonitorPage({ searchParams }: { searchPar
           Ler página
         </button>
       </form>
+
+      <h2 id="gerenciar">Gerenciar concursos</h2>
+      {managed.length === 0 ? (
+        <p className="muted">Nenhum concurso publicado ou aguardando conferência.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Concurso</th>
+                <th scope="col">Situação</th>
+                <th scope="col">Inscrições até</th>
+                <th scope="col">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {managed.map((r) => (
+                <tr key={r.id}>
+                  <td>
+                    <Link href={`/admin/concursos/${r.id}`}>
+                      {r.institution}: {r.title}
+                    </Link>
+                    {Object.keys(r.pendingChanges ?? {}).length > 0 && <div className="small">Há alterações detectadas para conferir</div>}
+                  </td>
+                  <td>
+                    {STATUS[r.status]}
+                    <div className="small muted">
+                      {r.confirmedOfficial ? "conferido na fonte oficial" : "não confirmado"}
+                      {r.featured ? ", em destaque" : ""}
+                    </div>
+                  </td>
+                  <td>{r.registrationEnd ? r.registrationEnd.split("-").reverse().join("/") : "Não informado"}</td>
+                  <td>
+                    <form action={manageConcursoAction} className="btn-row">
+                      <input type="hidden" name="concursoId" value={r.id} />
+                      {r.status === "pendente_revisao" &&
+                        (r.confirmedOfficial ? (
+                          <button className="btn btn-small" type="submit" name="operacao" value="publicar">
+                            Aprovar e publicar
+                          </button>
+                        ) : (
+                          <Link className="btn btn-secondary btn-small" href={`/admin/concursos/${r.id}`}>
+                            Conferir
+                          </Link>
+                        ))}
+                      {r.status === "publicado" && (
+                        <button className="btn btn-quiet btn-small" type="submit" name="operacao" value={r.featured ? "remover-destaque" : "destacar"}>
+                          {r.featured ? "Remover destaque" : "Destacar"}
+                        </button>
+                      )}
+                      <button className="btn btn-quiet btn-small" type="submit" name="operacao" value="arquivar">
+                        Arquivar
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <h2>Execuções recentes</h2>
+      {runs.length === 0 ? (
+        <p className="muted">Nenhuma execução registrada.</p>
+      ) : (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Início</th>
+                <th scope="col">Fim</th>
+                <th scope="col">Origem</th>
+                <th scope="col">Fontes</th>
+                <th scope="col">Novos</th>
+                <th scope="col">Erros</th>
+                <th scope="col">Observações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {runs.map((r) => (
+                <tr key={r.id}>
+                  <td className="small">{when(r.startedAt)}</td>
+                  <td className="small">{when(r.finishedAt)}</td>
+                  <td>{r.trigger}</td>
+                  <td>{r.sourcesChecked}</td>
+                  <td>{r.itemsNew}</td>
+                  <td>{r.errorsCount}</td>
+                  <td className="small">{r.notes ?? ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       <h2>Fontes de concursos</h2>
       <div className="table-wrap">

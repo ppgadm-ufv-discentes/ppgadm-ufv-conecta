@@ -43,7 +43,10 @@ export function toIsoDate(date: Date): string {
 }
 
 export function isIsoDate(s: string | null | undefined): s is string {
-  return !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s + "T00:00:00Z"));
+  if (!s || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  // Datas inexistentes (31/02) são aceitas por Date e avançam para o mês seguinte: confere a ida e a volta
+  const d = new Date(s + "T00:00:00Z");
+  return !Number.isNaN(+d) && d.toISOString().slice(0, 10) === s;
 }
 
 export function addDaysIso(iso: string, days: number): string {

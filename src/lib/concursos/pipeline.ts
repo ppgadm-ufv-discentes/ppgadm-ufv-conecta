@@ -18,7 +18,9 @@ import { normalizeTitle, normalizeUrl, sha1, sha256, slugify, titleSimilarity, t
 import { NATURES, UF_NAME } from "./catalog";
 import { careersFor, classifyInstitution, classifyNature, isMainEditalLink, isRectificationLink, relevanceScore, sphereFor } from "./classify";
 import { relevanceTags } from "./compat";
+import { sameEdital, sameInstitution } from "./identity";
 import { buildSummary, extractConcurso, type ExtractedConcurso, type PagedText } from "./extract";
+import { institutionByHost, institutionOnOrganizerPage, isOrganizerUrl, teachingArea, UNKNOWN_INSTITUTION, yearFolder } from "./listing";
 import { looksLikePdf, pdfToPages } from "./pdf";
 
 type SourceRow = typeof sources.$inferSelect;
@@ -41,7 +43,7 @@ export type ConcursoContext = { fetcher: PoliteFetcher; runId: number | null; lo
 
 /** Domínios oficiais (órgãos públicos e bancas organizadoras). */
 const OFFICIAL_DOMAIN_RE =
-  /\.(gov|edu|jus|mp|leg|mil|def)\.br$|(^|\.)ufv\.br$|cebraspe\.org\.br$|conhecimento\.fgv\.br$|institutoaocp\.org\.br$|ibfc\.org\.br$|vunesp\.com\.br$|fundatec\.org\.br$|quadrix\.org\.br$|iades\.com\.br$|concursosfcc\.com\.br$|cesgranrio\.org\.br$|in\.gov\.br$/i;
+  /\.(gov|edu|jus|mp|leg|mil|def)\.br$|(^|\.)ufv\.br$|cebraspe\.org\.br$|conhecimento\.fgv\.br$|institutoaocp\.org\.br$|ibfc\.org\.br$|vunesp\.com\.br$|fundatec\.org\.br$|quadrix\.org\.br$|cotec\.fadenor\.com\.br$|institutoconsulplan\.org\.br$|(^|\.)ieses\.org$|(^|\.)access\.org\.br$|(^|\.)acafe\.org\.br$|fumarc\.com\.br$|gestaodeconcursos\.com\.br$|idecan\.org\.br$|eloassessoriaeservicos\.com\.br$|iades\.com\.br$|concursosfcc\.com\.br$|cesgranrio\.org\.br$|in\.gov\.br$/i;
 
 export function isOfficialUrl(url: string, source?: SourceRow | null) {
   try {
@@ -96,18 +98,26 @@ export async function processConcursoCandidate(c: ConcursoCandidate, ctx: Concur
   // O título da página costuma ser o nome do site ("Concursos"); o rótulo do link na listagem é mais específico.
   const pageTitle = page?.title?.trim() ?? "";
   const genericPage = !pageTitle || pageTitle.length < 15 || /^(concursos?|in[ií]cio|home|not[ií]cias?)$/i.test(pageTitle);
-  const title = truncate((hint.length >= 15 || (hint && genericPage) ? hint : pageTitle || hint) || "Oportunidade", 300);
+  let title = truncate((hint.length >= 15 || (hint && genericPage) ? hint : pageTitle || hint) || "Oportunidade", 300);
   const pageText = page ? page.mainText || page.text : c.text ?? "";
   const links = page?.links ?? [];
 
   // Relevância (evita encher a fila com concursos sem relação com a área, salvo instituições federais de ensino)
   const rel = relevanceScore(title, pageText);
-  const instGuess = guessInstitution(title, pageText, c.source.name, c.hints?.institution);
+  const known = institutionByHost(c.url);
+  const onOrganizer = !c.aggregator && isOrganizerUrl(c.url);
+  let instGuess = known?.name ?? (onOrganizer ? c.hints?.institution ?? institutionOnOrganizerPage(pageTitle, pageText) : null) ?? guessInstitution(title, pageText, c.source.name, c.hints?.institution);
+  // O nome da banca nunca vira o nome da instituição
+  if (onOrganizer && instGuess === c.source.name.split(/ — | - /)[0].trim()) instGuess = UNKNOWN_INSTITUTION;
+  if (yearFolder(hint) !== null || yearFolder(title) !== null) return { created: false, updated: false, skipped: "página de menu", id: null };
   const instType = classifyInstitution(instGuess, `${title}\n${pageText}`);
   const fedEdu = ["universidade_federal", "instituto_federal", "cefet", "colegio_pedro_ii"].includes(instType);
   const minRel = ctx.minRelevance ?? 0;
   // Edital principal em PDF (somente em páginas oficiais; agregadores não são seguidos para arquivos)
   const official = !c.aggregator && isOfficialUrl(c.url, c.source);
+  // Seleções de professor em área declarada sem relação com Administração não vão para a fila
+  const area = fedEdu && /professor/i.test(`${title}\n${pageText.slice(0, 3000)}`) ? teachingArea(title, pageText) : null;
+  if (area && relevanceScore(area).score === 0) return { created: false, updated: false, skipped: "docência em outra área", id: null };
   if (rel.score < minRel && !fedEdu && !official) return { created: false, updated: false, skipped: "baixa relevância", id: null };
   const ed = official ? await readEdital(links, ctx) : { doc: null, pdfUrl: null, pageCount: null, scanned: false, error: null };
   if (rel.score < minRel && !fedEdu) {
@@ -136,6 +146,14 @@ export async function processConcursoCandidate(c: ConcursoCandidate, ctx: Concur
     x.evidence.inscricoes ??= { snippet: `Informado pela fonte de descoberta (${c.source.name}); confirme no edital oficial`, page: null };
   }
   const nature = classifyNature(title, pageText);
+  // Página de menu ou de listagem: sem número de edital, sem datas e sem o edital em PDF
+  if (!c.hints?.note && !x.editalNumber && !x.registrationStart && !x.registrationEnd && !x.examDate && !ed.pdfUrl && !x.stageSignal) return { created: false, updated: false, skipped: "sem dados de edital", id: null };
+  // Título que só repete o nome do site ou da instituição
+  const bare = normalizeTitle(title);
+  if (!hint || /^(inscricoes abertas|concursos?( e selecoes)?|oportunidade)$/.test(bare) || onOrganizer) {
+    const n = x.editalNumber ? `, edital ${x.editalNumber}${x.editalYear ? `/${x.editalYear}` : ""}` : "";
+    if (title === pageTitle || bare.length < 15 || onOrganizer) title = truncate(`${NATURES[nature] ?? "Seleção"}${n}${area ? `: ${area}` : ""}`, 300);
+  }
   const institution = instGuess;
   const sphere = sphereFor(instType, institution);
   const careers = careersFor(nature, x.positions, title, pageText);
@@ -144,7 +162,7 @@ export async function processConcursoCandidate(c: ConcursoCandidate, ctx: Concur
     .slice(0, 20)
     .map((l) => ({ label: truncate(l.text, 160), url: l.href }));
   const registrationUrl = links.find((l) => /inscri[cç][aã]o|inscreva|inscri[cç][oõ]es/i.test(l.text) && !/resultado|homolog|relat|consulta/i.test(l.text))?.href ?? null;
-  const uf = c.hints?.uf ?? x.uf;
+  const uf = c.hints?.uf ?? known?.uf ?? (onOrganizer ? /\/\s*([A-Z]{2})\s*\n\s*(?:Edital|Inscri)/.exec(pageText.slice(0, 5000))?.[1] : null) ?? x.uf;
   const municipality = c.hints?.municipality ?? x.municipality;
 
   const stage = x.stageSignal ?? "edital_publicado";
@@ -152,6 +170,7 @@ export async function processConcursoCandidate(c: ConcursoCandidate, ctx: Concur
   const reviewReasons: string[] = [];
   if (c.aggregator) reviewReasons.push("Descoberto em site agregador: localize e vincule o edital oficial antes de publicar");
   if (c.hints?.note) reviewReasons.push(c.hints.note);
+  if (institution === UNKNOWN_INSTITUTION) reviewReasons.push("Instituição responsável não identificada na página da banca");
   if (ed.scanned) reviewReasons.push("Edital em PDF sem texto (digitalizado): dados precisam ser preenchidos manualmente");
   if (ed.error) reviewReasons.push(ed.error);
   if (!x.registrationEnd && !["previsto", "autorizado"].includes(stage)) reviewReasons.push("Período de inscrições não identificado automaticamente");
@@ -171,12 +190,26 @@ export async function processConcursoCandidate(c: ConcursoCandidate, ctx: Concur
 
   // Deduplicação: mesma URL; ou mesma instituição + mesmo número/ano de edital; ou título muito parecido na mesma instituição.
   let [existing] = await db.select().from(concursos).where(eq(concursos.fingerprint, fingerprint));
-  if (!existing) {
+  const byUrl = normalizeUrl(c.url);
+  const all = existing ? [] : await db.select().from(concursos).where(ne(concursos.status, "descartado"));
+  // Mesma página oficial já vinculada a um registro (páginas iniciais de site são compartilhadas e não identificam o edital)
+  if (!existing && new URL(c.url).pathname.length > 1)
+    existing = all.find((r) => [r.officialUrl, r.evidence?.sourceUrl].some((u) => !!u && normalizeUrl(u) === byUrl) && (!x.editalNumber || !r.editalNumber || Number(r.editalNumber) === Number(x.editalNumber))) ?? (undefined as unknown as ConcursoRow);
+  if (!existing && institution !== UNKNOWN_INSTITUTION) {
     const sameInst = await db.select().from(concursos).where(and(eq(concursos.institution, institution), ne(concursos.status, "descartado")));
     existing =
       sameInst.find((r) => x.editalNumber && r.editalNumber === x.editalNumber && r.editalYear === x.editalYear && r.nature === nature) ??
-      sameInst.find((r) => titleSimilarity(normalizeTitle(r.title), normalizeTitle(title)) >= 0.85) ??
+      sameInst.find((r) => (!x.editalNumber || !r.editalNumber || (r.editalNumber === x.editalNumber && r.editalYear === x.editalYear)) && titleSimilarity(normalizeTitle(r.title), normalizeTitle(title)) >= 0.85) ??
       (undefined as unknown as ConcursoRow);
+    if (!existing) {
+      // Grafias diferentes da mesma instituição ("Prefeitura de X" e "Prefeitura Municipal de X - MG")
+      const ident = { institution, institutionAcronym: null, editalNumber: x.editalNumber, editalYear: x.editalYear, uf };
+      const others = all;
+      existing =
+        others.find((r) => sameEdital(ident, r)) ??
+        others.find((r) => !!x.registrationEnd && r.registrationEnd === x.registrationEnd && (!x.editalNumber || !r.editalNumber) && sameInstitution(ident, r)) ??
+        (undefined as unknown as ConcursoRow);
+    }
   }
 
   const natureLabel = NATURES[nature] ?? "Seleção";
@@ -186,7 +219,7 @@ export async function processConcursoCandidate(c: ConcursoCandidate, ctx: Concur
     // Não cadastra seleções já encerradas (listagens oficiais costumam manter editais antigos)
     const today = new Date().toISOString().slice(0, 10);
     const lastDate = [x.registrationEnd, x.examDate, ...x.otherDates.map((d) => d.date)].filter((d): d is string => !!d).sort().pop() ?? null;
-    if (lastDate && lastDate < today && (!x.registrationEnd || x.registrationEnd < today)) return { created: false, updated: false, skipped: "encerrado", id: null };
+    if (x.registrationEnd ? x.registrationEnd < today : !!lastDate && lastDate < today) return { created: false, updated: false, skipped: "encerrado", id: null };
     if (!lastDate && x.editalYear && x.editalYear < Number(today.slice(0, 4)) - 1) return { created: false, updated: false, skipped: "edital antigo", id: null };
     const [row] = await db
       .insert(concursos)
@@ -259,7 +292,10 @@ export async function processConcursoCandidate(c: ConcursoCandidate, ctx: Concur
   const now = new Date().toISOString();
   const autoApply = existing.status !== "publicado" || official;
 
-  for (const k of TRACKED) {
+  // Registros importados trazem uma seleção de cargos conferida: vagas, remuneração e requisitos do edital
+  // inteiro não são comparáveis. Só as datas são acompanhadas.
+  const tracked = existing.evidence?.importKey ? TRACKED.filter((k) => ["registrationStart", "registrationEnd", "exemptionEnd", "examDate"].includes(k)) : TRACKED;
+  for (const k of tracked) {
     const nv = x[k] as unknown;
     const ov = (existing as Record<string, unknown>)[k];
     if (nv === null || nv === undefined || !diff(ov, nv) || locked.has(k)) continue;
@@ -269,6 +305,7 @@ export async function processConcursoCandidate(c: ConcursoCandidate, ctx: Concur
     const evd = x.evidence[evKey as string];
     if (existing.status !== "publicado" || (autoApply && (isExtension || ov === null))) {
       (patch as Record<string, unknown>)[k] = nv;
+      if (isExtension) patch.extended = true;
       await db.insert(history).values({ entity: "concurso", entityId: existing.id, changeType, oldValue: ov as never, newValue: { [k]: nv, snippet: evd?.snippet ?? null, page: evd?.page ?? null } as never, runId: ctx.runId, note: isExtension ? "Prorrogação de inscrições detectada" : null });
     } else {
       pending[k] = { old: ov, new: nv, snippet: evd?.snippet ?? null, page: evd?.page ?? null, at: now };

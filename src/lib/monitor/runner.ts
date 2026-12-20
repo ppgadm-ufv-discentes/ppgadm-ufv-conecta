@@ -20,6 +20,7 @@ import { GENERIC_LINK_RE, OPPORTUNITY_RE, processOpportunityPage } from "./oppor
 import { currentSlot, getSchedule } from "./schedule";
 import { processConcursoSource } from "@/lib/concursos/sources";
 import { maintainConcursos } from "@/lib/concursos/maintenance";
+import { watchConcursos } from "@/lib/concursos/watch";
 import { sendConcursoAlerts } from "@/lib/concursos/alerts";
 
 export type RunOptions = {
@@ -30,6 +31,8 @@ export type RunOptions = {
   /** Fontes ainda não verificadas desde este instante (execução incremental). */
   dueBefore?: Date | null;
   timeBudgetMs?: number | null;
+  /** Reverifica os concursos publicados. Padrão: sim nas execuções completas, não quando há fontes escolhidas. */
+  watchConcursos?: boolean;
   fetcher?: PoliteFetcher;
   useAi?: boolean;
   maxItemsPerSource?: number;
@@ -171,7 +174,7 @@ async function processSource(source: SourceRow, ctx: PipelineContext & { runId: 
   const result = { found: 0, created: 0, updated: 0, errors: 0 };
   if (source.target === "concursos") {
     // Concursos: busca mais restrita por fonte (cada item pode exigir o download do edital em PDF)
-    const r = await processConcursoSource(source, { fetcher: ctx.fetcher, runId: ctx.runId, log: ctx.log, maxItems: Math.min(ctx.maxItems, 8), minRelevance: 20 });
+    const r = await processConcursoSource(source, { fetcher: ctx.fetcher, runId: ctx.runId, log: ctx.log, maxItems: Math.min(ctx.maxItems, 12), minRelevance: 20 });
     for (const e of r.errorList) await logError(ctx.runId, source.id, e.url, e.err);
     return { found: r.found, created: r.created, updated: r.updated, errors: r.errors };
   }
@@ -326,6 +329,7 @@ export async function runMonitor(opts: RunOptions): Promise<RunSummary> {
   }
   const started = Date.now();
   const [run] = await db.insert(monitorRuns).values({ trigger: opts.trigger, slot: opts.slot ?? null, triggeredBy: opts.userId ?? null }).returning();
+  let notes: string | null = null;
   const summary: RunSummary = { runId: run.id, status: "executando", sourcesChecked: 0, itemsFound: 0, itemsNew: 0, itemsUpdated: 0, errors: 0 };
   try {
     const fetcher = opts.fetcher ?? new PoliteFetcher();
@@ -336,6 +340,25 @@ export async function runMonitor(opts: RunOptions): Promise<RunSummary> {
     if (opts.sourceIds?.length) where.push(inArray(sources.id, opts.sourceIds));
     if (opts.dueBefore) where.push(or(isNull(sources.lastCheckedAt), lt(sources.lastCheckedAt, opts.dueBefore))!);
     const list = await db.select().from(sources).where(and(...where)).orderBy(sql`${sources.lastCheckedAt} asc nulls first`, asc(sources.id));
+
+    // Reverificação dos concursos publicados. Vem antes das fontes, com parte do tempo reservada, para não ser
+    // prejudicada quando a execução é interrompida pelo limite de duração do servidor.
+    let watchNote: string | null = null;
+    if (opts.watchConcursos ?? !opts.sourceIds?.length) {
+      const w = await watchConcursos({
+        fetcher,
+        runId: run.id,
+        log,
+        budgetMs: opts.timeBudgetMs ? Math.min(80_000, opts.timeBudgetMs * 0.35) : null,
+        maxAgeHours: opts.trigger === "manual" ? 0 : 4,
+        onError: (url, err) => logError(run.id, null, url, err),
+      });
+      summary.itemsUpdated += w.changed;
+      summary.errors += w.errors;
+      if (w.checked) watchNote = `${w.checked} concurso(s) reverificado(s), ${w.changed} com mudança, ${w.errors} sem leitura${w.remaining ? `, ${w.remaining} para a próxima execução` : ""}`;
+      if (watchNote) log(`Reverificação: ${watchNote}`);
+    }
+    notes = watchNote;
 
     let processed = 0;
     for (const source of list) {
@@ -420,7 +443,7 @@ export async function runMonitor(opts: RunOptions): Promise<RunSummary> {
         itemsNew: summary.itemsNew,
         itemsUpdated: summary.itemsUpdated,
         errorsCount: summary.errors,
-        notes: summary.remainingSources ? `${summary.remainingSources} fonte(s) ficaram para a próxima execução` : null,
+        notes: [notes, summary.remainingSources ? `${summary.remainingSources} fonte(s) ficaram para a próxima execução` : null].filter(Boolean).join("; ") || null,
       })
       .where(eq(monitorRuns.id, run.id));
     await releaseLock(owner);

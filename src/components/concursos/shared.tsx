@@ -75,7 +75,17 @@ export function UfMap({ counts, selected, makeHref }: { counts: Record<string, n
   );
 }
 
+/** Aviso institucional do módulo. */
 export function Disclaimer() {
+  return (
+    <p className="notice small">
+      As informações disponibilizadas possuem caráter informativo. Recomenda-se a consulta ao edital e às respectivas retificações nos canais oficiais da instituição organizadora. O PPGADM UFV Conecta é
+      uma iniciativa da representação discente e não constitui canal oficial da Universidade Federal de Viçosa.
+    </p>
+  );
+}
+
+export function CompatNote() {
   return (
     <p className="small muted">
       A análise de compatibilidade é automática e informativa: compara os requisitos de formação encontrados no texto do edital com o perfil escolhido. Ela não substitui a leitura do edital oficial,

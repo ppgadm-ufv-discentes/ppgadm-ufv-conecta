@@ -59,6 +59,7 @@ export async function saveResource(_prev: SaveState, form: FormData): Promise<Sa
       errors[k] = "Use apenas letras minúsculas sem acento, números e hífens.";
     }
   }
+  if (def.key === "concursos" && values.registrationEndTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(values.registrationEndTime))) errors.registrationEndTime = "Use o formato HH:MM, por exemplo 17:00.";
   if (Object.keys(errors).length) return { ok: false, message: "Revise os campos indicados.", errors };
 
   // Situação (publicação)
@@ -137,8 +138,12 @@ export async function saveResource(_prev: SaveState, form: FormData): Promise<Sa
   }
 
   if (def.key === "concursos") {
+    // Só os campos que mudaram, com o valor anterior e o novo
+    const changed = existing ? def.fields.map((f) => f.name).concat("status").filter((k) => k in values && JSON.stringify(values[k] ?? null) !== JSON.stringify(existing[k] ?? null)) : [];
+    const before = existing ? Object.fromEntries(changed.map((k) => [k, existing[k] ?? null])) : null;
+    const after = existing ? Object.fromEntries(changed.map((k) => [k, values[k] ?? null])) : (values.status ?? null);
     const changeType = isCreate ? "criada" : existing && existing.status !== values.status ? (values.status === "publicado" ? "publicada" : "status_alterado") : "editada";
-    await db.insert(history).values({ entity: "concurso", entityId: savedId, changeType, oldValue: (existing?.status ?? null) as never, newValue: (values.status ?? null) as never, userId: user.id, note: "Conferência no painel" });
+    await db.insert(history).values({ entity: "concurso", entityId: savedId, changeType, oldValue: before as never, newValue: after as never, userId: user.id, note: "Conferência no painel" });
   }
 
   // Registro criado a partir de uma sugestão: guarda o vínculo para rastreabilidade

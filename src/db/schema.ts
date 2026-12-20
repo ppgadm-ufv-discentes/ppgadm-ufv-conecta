@@ -767,6 +767,14 @@ export type ConcursoPosition = {
   location?: string | null;
   /** Página do edital onde estão os requisitos do cargo. */
   requirementsPage?: number | null;
+  /** Código do cargo no edital. */
+  code?: string | null;
+  /** Quantidade prevista de cadastro de reserva (nunca somada às vagas imediatas). */
+  reserveCount?: number | null;
+  /** Taxa de inscrição do cargo (R$). Zero = gratuita. */
+  fee?: number | null;
+  /** Observações do edital sobre o cargo. */
+  note?: string | null;
 };
 
 export type ConcursoLink = { label: string; url: string; date?: string | null };
@@ -784,6 +792,10 @@ export type ConcursoEvidenceMap = {
   discoveredAt?: string | null;
   fields?: Record<string, ConcursoEvidence>;
   contentHash?: string | null;
+  /** Última reverificação da página oficial de um concurso publicado. */
+  watch?: { at: string; ok: boolean; error?: string | null; docs?: string[] } | null;
+  /** Identificador do registro no arquivo importado. */
+  importKey?: string | null;
 };
 
 export const concursos = pgTable(
@@ -830,6 +842,8 @@ export const concursos = pgTable(
     exemptionEnd: date("exemption_end"),
     registrationStart: date("registration_start"),
     registrationEnd: date("registration_end"),
+    /** Horário-limite das inscrições no último dia (HH:MM, horário de Brasília). */
+    registrationEndTime: text("registration_end_time"),
     examDate: date("exam_date"),
     otherDates: jsonb("other_dates").$type<ConcursoDate[]>().notNull().default(sql`'[]'::jsonb`),
     stagesText: text("stages_text"),
@@ -858,6 +872,12 @@ export const concursos = pgTable(
     /** Alterações detectadas pelo monitoramento que aguardam conferência. */
     pendingChanges: jsonb("pending_changes").$type<Record<string, { old: unknown; new: unknown; snippet?: string | null; page?: number | null; at: string }>>().notNull().default(sql`'{}'::jsonb`),
     lockedFields: text("locked_fields").array().notNull().default(sql`'{}'::text[]`),
+    /** Destaque editorial na página de concursos e no início do portal. */
+    featured: boolean("featured").notNull().default(false),
+    /** Inscrições prorrogadas por publicação oficial. */
+    extended: boolean("extended").notNull().default(false),
+    /** Previstos/autorizados: ato e situação da autorização. */
+    authorizationText: text("authorization_text"),
     viewCount: integer("view_count").notNull().default(0),
     firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
     lastVerifiedAt: timestamp("last_verified_at", { withTimezone: true }),

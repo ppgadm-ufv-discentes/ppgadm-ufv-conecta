@@ -12,12 +12,13 @@
 import * as cheerio from "cheerio";
 import type { sources } from "@/db/schema";
 import { addDaysIso, todayIso } from "@/lib/dates";
-import { candidateLinks, parseFeed } from "@/lib/monitor/feeds";
+import { parseFeed } from "@/lib/monitor/feeds";
 import { FetchError } from "@/lib/monitor/http";
 import { parseHtml } from "@/lib/monitor/extract";
 import { sha1 } from "@/lib/text";
 import { UF_NAME } from "./catalog";
-import { CONCURSO_RE, NAV_LINK_RE, relevanceScore } from "./classify";
+import { CONCURSO_RE, relevanceScore } from "./classify";
+import { readListing } from "./listing";
 import { processConcursoCandidate, type ConcursoContext } from "./pipeline";
 
 type SourceRow = typeof sources.$inferSelect;
@@ -181,16 +182,23 @@ export async function processConcursoSource(source: SourceRow, ctx: ConcursoCont
       .map((i) => ({ title: i.title, link: i.link }));
   } else {
     const page = parseHtml(res.body, res.finalUrl);
-    const pattern = extra ? new RegExp(`${CONCURSO_RE.source}|${extra.source}`, "i") : CONCURSO_RE;
-    items = candidateLinks(page.links, res.finalUrl, pattern, ctx.maxItems * 3)
-      .filter((l) => {
-        if (NAV_LINK_RE.test(l.text.trim()) || /\.(pdf|docx?|odt|ods|xlsx?|zip)($|\?)/i.test(l.href)) return false;
-        // Página inicial do site e a própria listagem não são oportunidades
-        const u = new URL(l.href);
-        const src = new URL(res.finalUrl);
-        return u.pathname.replace(/\/$/, "") !== "" && u.pathname.replace(/\/$/, "") !== src.pathname.replace(/\/$/, "");
-      })
-      .map((l) => ({ title: l.text, link: l.href }));
+    const opts = { year: Number(todayIso().slice(0, 4)), extra, max: ctx.maxItems };
+    const first = readListing(page.links, res.finalUrl, opts);
+    items = first.items.map((i) => ({ title: i.title, link: i.link }));
+    // Páginas organizadas por ano: abre a pasta do ano corrente e, se houver paginação, a última página
+    const ignore = new Set(page.links.map((l) => l.href));
+    for (const folder of first.folders) {
+      const f1 = await ctx.fetcher.get(folder);
+      const l1 = readListing(parseHtml(f1.body, f1.finalUrl).links, f1.finalUrl, { ...opts, max: 60, ignore });
+      let all = l1.items;
+      if (l1.nextPage) {
+        const f2 = await ctx.fetcher.get(l1.nextPage);
+        all = [...all, ...readListing(parseHtml(f2.body, f2.finalUrl).links, f2.finalUrl, { ...opts, max: 60, ignore }).items];
+      }
+      // Mais recentes primeiro, pelo número do edital no rótulo
+      const n = (t: string) => Number(/20\d{2}\/(\d{1,4})|(\d{1,4})\/20\d{2}/.exec(t)?.slice(1).find(Boolean) ?? 0);
+      items.push(...all.sort((x, y) => n(y.title) - n(x.title)).slice(0, ctx.maxItems));
+    }
   }
   // Remove links repetidos e o próprio endereço da listagem
   const seen = new Set<string>([res.finalUrl]);
@@ -199,7 +207,7 @@ export async function processConcursoSource(source: SourceRow, ctx: ConcursoCont
   for (const it of items.slice(0, ctx.maxItems)) {
     await handle(async () => {
       const page = await ctx.fetcher.get(it.link);
-      return processConcursoCandidate({ url: page.finalUrl, titleHint: it.title, html: page.body, source }, ctx);
+      return processConcursoCandidate({ url: page.finalUrl, titleHint: it.title, html: page.body, source, aggregator: !source.official }, ctx);
     }, it.link);
   }
   return result;
