@@ -385,7 +385,7 @@ export async function listPublicSources() {
       notes: sources.notes,
     })
     .from(sources)
-    .where(sql`${sources.url} not like 'manual:%'`)
+    .where(sql`${sources.url} not like 'manual:%' and ${sources.target} <> 'concursos'`)
     .orderBy(asc(sources.target), asc(sources.name));
 }
 

@@ -9,7 +9,6 @@ import { db } from "@/db";
 import {
   categories,
   commissions,
-  concursos,
   congresses,
   defenses,
   documents,
@@ -27,7 +26,6 @@ import {
 import type { Permission } from "@/lib/auth/permissions";
 import { APC_STATUS, DEFENSE_KINDS, DOCUMENT_KINDS, MODALITIES, OPPORTUNITY_KINDS, THEMATIC_AREAS, TRAINING_TYPES } from "@/lib/catalog";
 import { CONGRESS_STATUS } from "@/lib/congress-labels";
-import { CAREERS, EDUCATION, INSTITUTION_TYPES, NATURES, REGIMES, SPHERES, STAGES, STATUS as CONCURSO_STATUS, TAGS as CONCURSO_TAGS, UFS } from "@/lib/concursos/catalog";
 
 export type FieldType =
   | "text"
@@ -46,9 +44,7 @@ export type FieldType =
   | "members"
   | "committee"
   | "issn"
-  | "color"
-  | "decimal"
-  | "positions";
+  | "color";
 
 export type Options = Record<string, string>;
 
@@ -490,89 +486,6 @@ export const RESOURCES: ResourceDef[] = [
     touch: ["updatedAt"],
   },
   {
-    key: "concursos",
-    label: "Concursos e carreiras",
-    singular: "concurso",
-    table: concursos,
-    perm: "radar.review",
-    description:
-      "Itens encontrados pelo monitoramento chegam como “aguardando conferência”. Confira no edital oficial antes de publicar. Campos corrigidos aqui ficam protegidos contra sobrescrita automática; salvar o registro marca as alterações detectadas como conferidas.",
-    fields: [
-      { name: "title", label: "Título da seleção", type: "text", required: true, group: "Identificação" },
-      { name: "institution", label: "Instituição", type: "text", required: true, group: "Identificação" },
-      { name: "institutionAcronym", label: "Sigla da instituição", type: "text", group: "Identificação" },
-      { name: "institutionType", label: "Tipo de instituição", type: "select", required: true, options: INSTITUTION_TYPES, default: "outro", group: "Identificação" },
-      { name: "sphere", label: "Esfera", type: "select", options: SPHERES, emptyLabel: "Não informada", group: "Identificação" },
-      { name: "nature", label: "Tipo de seleção", type: "select", required: true, options: NATURES, default: "concurso_publico", group: "Identificação" },
-      { name: "careers", label: "Carreiras", type: "multiselect", options: CAREERS, group: "Identificação" },
-      { name: "tags", label: "Etiquetas de formação (além das calculadas)", type: "multiselect", options: CONCURSO_TAGS, group: "Identificação" },
-      { name: "editalNumber", label: "Número do edital", type: "text", group: "Identificação" },
-      { name: "editalYear", label: "Ano do edital", type: "number", group: "Identificação" },
-      { name: "stage", label: "Etapa", type: "select", required: true, options: STAGES, default: "edital_publicado", group: "Identificação", hint: "Previsto/autorizado: ainda sem edital." },
-      { name: "confirmedOfficial", label: "Dados conferidos no edital ou página oficial", type: "checkbox", group: "Identificação" },
-      { name: "featured", label: "Destacar na página inicial e na lista", type: "checkbox", group: "Identificação" },
-      { name: "extended", label: "Inscrições prorrogadas", type: "checkbox", group: "Identificação" },
-      { name: "authorizationText", label: "Situação da autorização (previstos e autorizados)", type: "textarea", group: "Identificação", hint: "Informe o ato ou a notícia oficial que sustenta a previsão." },
-      { name: "uf", label: "UF", type: "select", options: Object.fromEntries(UFS.map((u) => [u.uf, u.name])), emptyLabel: "Nacional / não informada", group: "Local" },
-      { name: "municipality", label: "Município", type: "text", group: "Local" },
-      { name: "organizer", label: "Banca organizadora", type: "text", group: "Local" },
-      { name: "vacancies", label: "Vagas imediatas (total do edital, sem cadastro de reserva)", type: "number", group: "Vagas e requisitos" },
-      { name: "reserveList", label: "Cadastro de reserva", type: "checkbox", group: "Vagas e requisitos" },
-      { name: "quotas", label: "Reserva de vagas (cotas)", type: "textarea", group: "Vagas e requisitos" },
-      { name: "minEducation", label: "Escolaridade mínima", type: "select", options: EDUCATION, emptyLabel: "Não informada", group: "Vagas e requisitos" },
-      { name: "requirementsText", label: "Requisitos de formação (texto do edital)", type: "textarea", group: "Vagas e requisitos", hint: "Base da análise de compatibilidade. Transcreva o trecho do edital." },
-      {
-        name: "positions",
-        label: "Cargos",
-        type: "positions",
-        group: "Vagas e requisitos",
-        hint: "Um bloco por cargo, separados por uma linha com ---. Linhas no formato chave: valor. Chaves: cargo, carreira, escolaridade, formacao, titulacao, area, experiencia, codigo, vagas (somente imediatas), reserva (sim/nao), cr (quantidade de cadastro de reserva), salario, taxa, rt, carga, de (dedicação exclusiva: sim/nao), local, pagina, obs.",
-      },
-      { name: "experienceRequired", label: "Experiência exigida", type: "textarea", group: "Vagas e requisitos" },
-      { name: "regime", label: "Vínculo", type: "select", options: REGIMES, emptyLabel: "Não informado", group: "Trabalho e remuneração" },
-      { name: "weeklyHours", label: "Carga horária semanal (h)", type: "number", group: "Trabalho e remuneração" },
-      { name: "exclusiveDedication", label: "Dedicação exclusiva", type: "checkbox", group: "Trabalho e remuneração" },
-      { name: "salaryMin", label: "Remuneração básica mínima (R$)", type: "decimal", group: "Trabalho e remuneração", hint: "Somente o vencimento básico. Não some gratificações nem benefícios." },
-      { name: "salaryMax", label: "Remuneração básica máxima (R$)", type: "decimal", group: "Trabalho e remuneração" },
-      { name: "salaryText", label: "Remuneração (trecho do edital)", type: "textarea", group: "Trabalho e remuneração" },
-      { name: "titleBonusText", label: "Retribuição por titulação", type: "textarea", group: "Trabalho e remuneração" },
-      { name: "qualificationIncentive", label: "Incentivo à qualificação", type: "textarea", group: "Trabalho e remuneração" },
-      { name: "benefits", label: "Benefícios", type: "textarea", group: "Trabalho e remuneração" },
-      { name: "feeText", label: "Taxa de inscrição", type: "text", group: "Datas" },
-      { name: "exemptionEnd", label: "Pedido de isenção até", type: "date", group: "Datas" },
-      { name: "registrationStart", label: "Início das inscrições", type: "date", group: "Datas" },
-      { name: "registrationEnd", label: "Fim das inscrições", type: "date", group: "Datas" },
-      { name: "registrationEndTime", label: "Horário-limite no último dia", type: "text", group: "Datas", hint: "Formato HH:MM, horário de Brasília. Deixe vazio se o edital não informar." },
-      { name: "examDate", label: "Data das provas", type: "date", group: "Datas" },
-      { name: "stagesText", label: "Etapas", type: "textarea", group: "Provas" },
-      { name: "examModality", label: "Modalidade das provas", type: "text", group: "Provas" },
-      { name: "syllabus", label: "Conteúdo programático", type: "longtext", group: "Provas" },
-      { name: "titlesCriteria", label: "Critérios da prova de títulos", type: "longtext", group: "Provas" },
-      { name: "requiredDocuments", label: "Documentos exigidos", type: "tags", group: "Provas", hint: "Separe por vírgulas." },
-      { name: "summary", label: "Resumo", type: "textarea", group: "Links e resumo" },
-      { name: "officialUrl", label: "Página oficial", type: "url", group: "Links e resumo" },
-      { name: "editalUrl", label: "Edital (PDF ou página)", type: "url", group: "Links e resumo" },
-      { name: "registrationUrl", label: "Página de inscrição", type: "url", group: "Links e resumo" },
-      { name: "rectifications", label: "Retificações e aditivos", type: "links", group: "Links e resumo", hint: "Um por linha: Rótulo | https://…" },
-      DEMO,
-    ],
-    columns: [
-      { name: "institution", label: "Instituição" },
-      { name: "title", label: "Seleção" },
-      { name: "uf", label: "UF" },
-      { name: "registrationEnd", label: "Inscrições até", format: "date" },
-      { name: "confirmedOfficial", label: "Oficial", format: "bool" },
-      { name: "status", label: "Situação", format: "option", options: CONCURSO_STATUS },
-    ],
-    search: ["title", "institution", "institutionAcronym", "municipality", "organizer"],
-    orderBy: { column: "id", dir: "desc" },
-    slug: { from: "title", random: true },
-    status: { field: "status", draft: "pendente_revisao", published: ["publicado", "arquivado"], options: CONCURSO_STATUS },
-    demo: true,
-    publicUrl: (r) => (r.status === "publicado" || r.status === "arquivado" ? `/concursos/${r.slug}` : null),
-    touch: ["updatedAt", "lastVerifiedAt"],
-  },
-  {
     key: "fontes",
     label: "Fontes monitoradas",
     singular: "fonte",
@@ -586,19 +499,10 @@ export const RESOURCES: ResourceDef[] = [
         label: "Tipo de fonte",
         type: "select",
         required: true,
-        options: {
-          ojs: "Revista em OJS (feed + anúncios)",
-          rss: "Feed RSS/Atom",
-          html: "Página HTML",
-          congress: "Site de congresso",
-          opportunity: "Página de editais",
-          search: "Consulta em API de busca",
-          pci: "Listagem do PCI Concursos (somente descoberta)",
-          querido_diario: "Diários municipais — API Querido Diário (endereço = consulta)",
-        },
+        options: { ojs: "Revista em OJS (feed + anúncios)", rss: "Feed RSS/Atom", html: "Página HTML", congress: "Site de congresso", opportunity: "Página de editais", search: "Consulta em API de busca" },
       },
       { name: "url", label: "Endereço (ou consulta, para API de busca)", type: "text", required: true },
-      { name: "target", label: "Finalidade", type: "select", required: true, options: { calls: "Chamadas de periódicos", congresses: "Congressos", opportunities: "Editais e oportunidades", concursos: "Concursos e carreiras" } },
+      { name: "target", label: "Finalidade", type: "select", required: true, options: { calls: "Chamadas de periódicos", congresses: "Congressos", opportunities: "Editais e oportunidades" } },
       { name: "journalId", label: "Periódico", type: "select", options: journalOptions, emptyLabel: "Nenhum / identificar automaticamente" },
       { name: "congressId", label: "Congresso", type: "select", options: congressOptions, emptyLabel: "Nenhum" },
       { name: "official", label: "Site oficial do periódico/evento/órgão", type: "checkbox", hint: "Chamadas só são confirmadas automaticamente quando vêm de fonte oficial." },

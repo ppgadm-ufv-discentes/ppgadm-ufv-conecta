@@ -71,12 +71,6 @@ export function ResourceForm({ resource, id, fields, options, values, status, su
       case "textarea":
         control = <textarea {...common} rows={4} defaultValue={String(v ?? "")} />;
         break;
-      case "positions":
-        control = <textarea {...common} rows={10} defaultValue={String(v ?? "")} />;
-        break;
-      case "decimal":
-        control = <input {...common} type="text" inputMode="decimal" defaultValue={String(v ?? "")} />;
-        break;
       case "longtext":
       case "links":
       case "members":

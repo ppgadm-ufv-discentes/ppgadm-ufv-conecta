@@ -4,8 +4,7 @@ import crypto from "node:crypto";
 import { eq, gt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { subscribers, type ConcursoAlertPrefs, type SubscriberInterests } from "@/db/schema";
-import { STANDARD_PROFILES, UF_NAME } from "@/lib/concursos/catalog";
+import { subscribers, type SubscriberInterests } from "@/db/schema";
 import { DEFAULT_CATEGORIES, THEMATIC_AREAS } from "@/lib/catalog";
 import { emailConfigured, sendMail } from "@/lib/newsletter/email";
 import { siteUrl } from "@/lib/site";
@@ -21,33 +20,6 @@ function readInterests(form: FormData): SubscriberInterests {
     areas: form.getAll("areas").map(String).filter((a) => AREA_SLUGS.has(a)),
     categories: form.getAll("categories").map(String).filter((c) => CAT_SLUGS.has(c)),
     lines: [],
-  };
-}
-
-/** Preferências de alertas de concursos (só quando o formulário traz a seção de concursos). */
-function readConcursoPrefs(form: FormData, prev?: ConcursoAlertPrefs): ConcursoAlertPrefs | undefined {
-  if (!form.get("concursos_form")) return prev;
-  const profile = String(form.get("concursos_profile") ?? "");
-  const followed = form
-    .getAll("concursos_followed")
-    .map(Number)
-    .filter((n) => Number.isInteger(n) && n > 0);
-  const days = Number(form.get("concursos_days"));
-  return {
-    enabled: form.get("concursos_enabled") === "on",
-    profile: STANDARD_PROFILES[profile] ? profile : null,
-    states: form.getAll("concursos_states").map(String).filter((u) => UF_NAME[u]),
-    federalEducation: form.get("concursos_federal") === "on",
-    followed: [...new Set(followed)].slice(0, 50),
-    notify: {
-      novos: form.get("cn_novos") === "on",
-      retificacoes: form.get("cn_retificacoes") === "on",
-      prorrogacoes: form.get("cn_prorrogacoes") === "on",
-      isencao: form.get("cn_isencao") === "on",
-      encerramento: form.get("cn_encerramento") === "on",
-    },
-    alertDays: [1, 3, 7, 15].includes(days) ? days : 3,
-    lastAlertAt: prev?.lastAlertAt ?? null,
   };
 }
 
@@ -100,7 +72,7 @@ export async function subscribe(_prev: FormState, form: FormData): Promise<FormS
   if ((recent?.n ?? 0) > 60) return { ok: false, message: "Muitas inscrições em pouco tempo. Tente novamente mais tarde.", errors: {} };
 
   const d = parsed.data;
-  const interests: SubscriberInterests = { ...readInterests(form), concursos: readConcursoPrefs(form) };
+  const interests = readInterests(form);
   const [existing] = await db.select().from(subscribers).where(eq(subscribers.email, d.email));
   let token: string;
   let confirmed = false;
@@ -149,6 +121,6 @@ export async function updatePreferences(_prev: FormState, form: FormData): Promi
   if (!s || s.unsubscribedAt) return { ok: false, message: "Link inválido ou inscrição cancelada.", errors: {} };
   const frequency = form.get("frequency") === "mensal" ? "mensal" : "semanal";
   const name = String(form.get("name") ?? "").trim().slice(0, 120) || null;
-  await db.update(subscribers).set({ frequency, name, interests: { ...readInterests(form), lines: s.interests.lines ?? [], concursos: readConcursoPrefs(form, s.interests.concursos) } }).where(eq(subscribers.id, s.id));
+  await db.update(subscribers).set({ frequency, name, interests: readInterests(form) }).where(eq(subscribers.id, s.id));
   return { ok: true, message: "Preferências atualizadas.", errors: {} };
 }

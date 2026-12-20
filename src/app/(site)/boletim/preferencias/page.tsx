@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { concursos, subscribers } from "@/db/schema";
+import { subscribers } from "@/db/schema";
 import { PageHeader } from "@/components/ui";
 import { getCategories } from "@/lib/calendar/items";
 import { THEMATIC_AREAS } from "@/lib/catalog";
@@ -12,15 +12,8 @@ export const metadata = { title: "Preferências do boletim", robots: { index: fa
 type SP = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function PreferencesPage({ searchParams }: { searchParams: SP }) {
-  const sp = await searchParams;
-  const token = String(sp.token ?? "").slice(0, 100);
+  const token = String((await searchParams).token ?? "").slice(0, 100);
   const [s] = token ? await db.select().from(subscribers).where(eq(subscribers.token, token)) : [];
-  // Concursos acompanhados (e o que veio no link "Acompanhar este concurso por e-mail")
-  const seguir = Number(sp.seguir);
-  const followIds = [...new Set([...(s?.interests.concursos?.followed ?? []), ...(Number.isInteger(seguir) && seguir > 0 ? [seguir] : [])])];
-  const follow = followIds.length
-    ? (await db.select({ id: concursos.id, title: concursos.title, institution: concursos.institution }).from(concursos).where(inArray(concursos.id, followIds))).map((c) => ({ id: c.id, title: `${c.institution}: ${c.title}` }))
-    : [];
   const categories = await getCategories();
   return (
     <>
@@ -43,7 +36,6 @@ export default async function PreferencesPage({ searchParams }: { searchParams: 
               value={s.interests}
               frequency={s.frequency}
               name={s.name ?? ""}
-              follow={follow}
             />
           </>
         )}

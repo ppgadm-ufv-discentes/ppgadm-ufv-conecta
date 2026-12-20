@@ -17,7 +17,6 @@ export const DEFAULT_CATEGORIES = [
   { slug: "internacionalizacao", name: "Internacionalização", color: "#00707A" },
   { slug: "institucionais", name: "Eventos institucionais", color: "#6B4F2A" },
   { slug: "integracao", name: "Atividades de integração", color: "#A33A70" },
-  { slug: "concursos", name: "Concursos e carreiras", color: "#3D4F7A" },
 ] as const;
 
 export type CategorySlug = (typeof DEFAULT_CATEGORIES)[number]["slug"];
@@ -140,7 +139,6 @@ export const SUGGESTION_KINDS: Record<string, string> = {
   edital: "Edital ou bolsa",
   noticia: "Notícia",
   oportunidade: "Oportunidade acadêmica",
-  concurso: "Concurso ou processo seletivo",
 };
 
 export const ROLES: Record<string, string> = {

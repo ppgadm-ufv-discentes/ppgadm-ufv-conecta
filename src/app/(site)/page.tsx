@@ -3,9 +3,6 @@ import { DeadlineTabs } from "@/components/DeadlineTabs";
 import { CategoryTag, DateBlock, DateText, DaysLeft, DemoTag, Empty, LevelTag, SectionHead } from "@/components/ui";
 import { CALL_TYPES, DEFENSE_KINDS, INTERNATIONAL_KINDS, MODALITIES, OPPORTUNITY_KINDS, TRAINING_TYPES } from "@/lib/catalog";
 import { formatDateIso, formatDateTime, formatTime, relativeTimePt } from "@/lib/dates";
-import { Badges, editalLabel } from "@/components/concursos/OpportunityViews";
-import { homeHighlights } from "@/lib/concursos/opportunities";
-import { loadOpportunities } from "@/lib/concursos/queries";
 import { getCategories } from "@/lib/calendar/items";
 import { getSchedule } from "@/lib/monitor/schedule";
 import {
@@ -25,7 +22,7 @@ import { SITE_DESCRIPTION } from "@/lib/site";
 export const metadata = { title: { absolute: "PPGADM UFV Conecta" }, description: SITE_DESCRIPTION };
 
 export default async function HomePage() {
-  const [deadlines, calls, events, training, defenses, congresses, opportunities, newsItems, run, sourcesN, counts, categories, schedule, careerOps] = await Promise.all([
+  const [deadlines, calls, events, training, defenses, congresses, opportunities, newsItems, run, sourcesN, counts, categories, schedule] = await Promise.all([
     upcomingDeadlines(30),
     searchCalls({ ordem: "classificacao" }),
     upcomingEvents({ limit: 6 }),
@@ -39,9 +36,7 @@ export default async function HomePage() {
     radarCounts(),
     getCategories(),
     getSchedule(),
-    loadOpportunities(),
   ]);
-  const careers = homeHighlights(careerOps, 5);
   const hoursText = schedule.hours.map((h) => `${h}h`).join(", ").replace(/, ([^,]*)$/, " e $1");
   const timesPerDay = schedule.hours.length === 1 ? "uma vez ao dia" : schedule.hours.length === 2 ? "duas vezes ao dia" : schedule.hours.length === 3 ? "três vezes ao dia" : `${schedule.hours.length} vezes ao dia`;
   const cat = new Map(categories.map((c) => [c.slug, c]));
@@ -133,30 +128,6 @@ export default async function HomePage() {
                         </span>
                         <span>{CALL_TYPES[call.callType] ?? call.callType}</span>
                         <span>{call.deadline ? <>prazo {formatDateIso(call.deadline)} — <DaysLeft iso={call.deadline} /></> : "Prazo não informado"}</span>
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="section" aria-labelledby="concursos">
-              <SectionHead title="Concursos em destaque" id="concursos" more={{ href: "/concursos", label: "Todos os concursos" }} />
-              {careers.length === 0 ? (
-                <Empty>Nenhum concurso com inscrições abertas ou previstas no momento.</Empty>
-              ) : (
-                <ul className="item-list">
-                  {careers.map(({ o, others }) => (
-                    <li key={o.key}>
-                      <p className="item-title">
-                        <Link href={`/concursos/${o.c.slug}`}>{o.p.title}</Link>
-                        {others > 0 && <span className="small muted"> e mais {others} {others === 1 ? "cargo" : "cargos"}</span>} <Badges o={o} />
-                      </p>
-                      <p className="item-meta">
-                        <span>{o.c.institution}</span>
-                        {editalLabel(o.c) && <span>{editalLabel(o.c)}</span>}
-                        {o.location && <span>{o.location}</span>}
-                        <span>{o.phase === "em_breve" ? `inscrições a partir de ${formatDateIso(o.c.registrationStart!)}` : o.c.registrationEnd ? `inscrições até ${formatDateIso(o.c.registrationEnd)}` : "Prazo não informado"}</span>
                       </p>
                     </li>
                   ))}

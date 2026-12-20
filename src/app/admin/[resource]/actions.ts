@@ -59,7 +59,6 @@ export async function saveResource(_prev: SaveState, form: FormData): Promise<Sa
       errors[k] = "Use apenas letras minúsculas sem acento, números e hífens.";
     }
   }
-  if (def.key === "concursos" && values.registrationEndTime && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(values.registrationEndTime))) errors.registrationEndTime = "Use o formato HH:MM, por exemplo 17:00.";
   if (Object.keys(errors).length) return { ok: false, message: "Revise os campos indicados.", errors };
 
   // Situação (publicação)
@@ -87,21 +86,6 @@ export async function saveResource(_prev: SaveState, form: FormData): Promise<Sa
       if (JSON.stringify(values[f] ?? null) !== JSON.stringify(existing?.[f] ?? null)) prov[f] = { source: "Cadastro manual (equipe do portal)", fetchedAt: now.toISOString() };
     }
     values.provenance = prov;
-  }
-
-  if (def.key === "concursos") {
-    // Campos corrigidos pela equipe ficam protegidos contra sobrescrita do monitoramento
-    const locked = new Set<string>((existing?.lockedFields as string[] | undefined) ?? []);
-    if (existing) for (const f of def.fields) if (f.name !== "isDemo" && JSON.stringify(values[f.name] ?? null) !== JSON.stringify(existing[f.name] ?? null)) locked.add(f.name);
-    values.lockedFields = [...locked];
-    values.pendingChanges = {};
-    values.reviewReasons = [];
-    values.lastVerifiedAt = now;
-    if (values.status === "publicado" && existing?.status !== "publicado") {
-      values.approvedBy = user.id;
-      values.approvedAt = now;
-    }
-    if (isCreate) values.fingerprint = `manual-${now.getTime()}-${Math.random().toString(36).slice(2, 8)}`;
   }
 
   let savedId: number;
@@ -135,15 +119,6 @@ export async function saveResource(_prev: SaveState, form: FormData): Promise<Sa
   }
   if (def.key === "oportunidades" && existing && existing.status !== values.status) {
     await db.insert(history).values({ entity: "opportunity", entityId: savedId, changeType: "status_alterado", oldValue: existing.status as never, newValue: values.status as never, userId: user.id });
-  }
-
-  if (def.key === "concursos") {
-    // Só os campos que mudaram, com o valor anterior e o novo
-    const changed = existing ? def.fields.map((f) => f.name).concat("status").filter((k) => k in values && JSON.stringify(values[k] ?? null) !== JSON.stringify(existing[k] ?? null)) : [];
-    const before = existing ? Object.fromEntries(changed.map((k) => [k, existing[k] ?? null])) : null;
-    const after = existing ? Object.fromEntries(changed.map((k) => [k, values[k] ?? null])) : (values.status ?? null);
-    const changeType = isCreate ? "criada" : existing && existing.status !== values.status ? (values.status === "publicado" ? "publicada" : "status_alterado") : "editada";
-    await db.insert(history).values({ entity: "concurso", entityId: savedId, changeType, oldValue: before as never, newValue: after as never, userId: user.id, note: "Conferência no painel" });
   }
 
   // Registro criado a partir de uma sugestão: guarda o vínculo para rastreabilidade

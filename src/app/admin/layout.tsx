@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
-import { calls, concursos, congresses, opportunities, suggestions } from "@/db/schema";
+import { calls, congresses, opportunities, suggestions } from "@/db/schema";
 import { AdminNavToggle } from "@/components/admin/AdminNavToggle";
 import { canAccess } from "@/lib/admin/access";
 import { getResource } from "@/lib/admin/resources";
@@ -28,14 +28,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   if (user.mustChangePassword && !pathname.startsWith("/admin/conta")) redirect("/admin/conta?trocar=1");
 
   const n = sql<number>`count(*)::int`;
-  const [[sug], [cal], [con], [opp], [conc]] = await Promise.all([
+  const [[sug], [cal], [con], [opp]] = await Promise.all([
     db.select({ n }).from(suggestions).where(eq(suggestions.status, "pendente")),
     db.select({ n }).from(calls).where(eq(calls.status, "pendente_revisao")),
     db.select({ n }).from(congresses).where(eq(congresses.status, "pendente_revisao")),
     db.select({ n }).from(opportunities).where(eq(opportunities.status, "pendente_revisao")),
-    db.select({ n }).from(concursos).where(eq(concursos.status, "pendente_revisao")),
   ]);
-  const counts = { sug: sug?.n ?? 0, cal: cal?.n ?? 0, con: con?.n ?? 0, opp: opp?.n ?? 0, conc: conc?.n ?? 0 };
+  const counts = { sug: sug?.n ?? 0, cal: cal?.n ?? 0, con: con?.n ?? 0, opp: opp?.n ?? 0 };
 
   const sections: { title: string; items: Item[] }[] = [
     { title: "Visão geral", items: [{ href: "/admin", label: "Painel", show: () => true }] },
@@ -46,7 +45,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/chamadas", label: "Chamadas encontradas", count: counts?.cal, show: perm("radar.review") },
         { href: "/admin/congressos", label: "Congressos", count: counts?.con, show: res("congressos") },
         { href: "/admin/oportunidades", label: "Editais e oportunidades", count: counts?.opp, show: res("oportunidades") },
-        { href: "/admin/concursos?situacao=pendente_revisao", label: "Concursos e carreiras", count: counts?.conc, show: res("concursos") },
       ],
     },
     {
@@ -76,7 +74,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       items: [
         { href: "/admin/monitoramento", label: "Execuções e agenda", show: perm("monitor.run") },
         { href: "/admin/fontes", label: "Fontes", show: res("fontes") },
-        { href: "/admin/concursos-monitor", label: "Concursos: coleta e indicadores", show: perm("radar.review") },
       ],
     },
     { title: "Comunicação", items: [{ href: "/admin/boletim", label: "Boletim PPGADM em Agenda", show: perm("newsletter.manage") }] },

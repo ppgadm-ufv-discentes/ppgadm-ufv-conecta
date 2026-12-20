@@ -4,7 +4,7 @@
  */
 import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { calls, concursos, congresses, defenses, events, journalClassifications, journals, opportunities, rulesets, subscribers, suggestions } from "@/db/schema";
+import { calls, congresses, defenses, events, journalClassifications, journals, opportunities, rulesets, subscribers, suggestions } from "@/db/schema";
 import type { Permission } from "@/lib/auth/permissions";
 
 export type Dataset = {
@@ -74,13 +74,6 @@ export const DATASETS: Dataset[] = [
     description: "Editais, bolsas e oportunidades de internacionalização.",
     perm: "data.export",
     load: () => db.select().from(opportunities).orderBy(desc(opportunities.id)),
-  },
-  {
-    key: "concursos",
-    label: "Concursos e carreiras",
-    description: "Todos os concursos e seleções (inclusive pendentes e arquivados), com evidências e histórico de conferência.",
-    perm: "data.export",
-    load: () => db.select().from(concursos).orderBy(desc(concursos.id)),
   },
   {
     key: "sugestoes",

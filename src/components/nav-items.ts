@@ -22,18 +22,6 @@ export const NAV: NavItem[] = [
   { href: "/laboratorios", label: "Laboratórios" },
   { href: "/editais", label: "Editais e bolsas" },
   {
-    href: "/concursos",
-    label: "Concursos e carreiras",
-    children: [
-      { href: "/concursos", label: "Concursos e seleções abertas" },
-      { href: "/concursos?federal_ensino=1", label: "Instituições federais de ensino" },
-      { href: "/concursos?situacao=previstos", label: "Previstos e autorizados" },
-      { href: "/concursos/meu-perfil", label: "Oportunidades para meu perfil" },
-      { href: "/concursos/acompanhamento", label: "Favoritos e acompanhamento" },
-      { href: "/concursos/como-funciona", label: "Como funciona" },
-    ],
-  },
-  {
     href: "/representacao",
     label: "Representação discente",
     children: [

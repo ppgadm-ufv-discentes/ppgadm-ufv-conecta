@@ -1,7 +1,7 @@
 /**
  * Conversão entre valores do banco e campos de formulário (texto), com validação.
  */
-import type { CommissionMember, CommitteeMember, ConcursoPosition, LinkItem } from "@/db/schema";
+import type { CommissionMember, CommitteeMember, LinkItem } from "@/db/schema";
 import { fromLocalInput, isIsoDate, toLocalInput } from "@/lib/dates";
 import { isHttpUrl, isValidIssn, linkLinesToText, normalizeIssn, parseTags } from "@/lib/text";
 import type { FieldDef, Options } from "./resources";
@@ -15,69 +15,6 @@ export function membersToText(list: CommissionMember[] | null | undefined) {
 }
 export function committeeToText(list: CommitteeMember[] | null | undefined) {
   return (list ?? []).map((m) => [m.name, m.institution ?? "", m.role ?? ""].join(" | ").replace(/(\s\|\s)+$/, "")).join("\n");
-}
-
-const POS_KEYS: [keyof ConcursoPosition, string][] = [
-  ["title", "cargo"],
-  ["code", "codigo"],
-  ["career", "carreira"],
-  ["education", "escolaridade"],
-  ["requiredDegree", "formacao"],
-  ["requiredTitle", "titulacao"],
-  ["area", "area"],
-  ["experience", "experiencia"],
-  ["vacancies", "vagas"],
-  ["reserve", "reserva"],
-  ["reserveCount", "cr"],
-  ["salaryBase", "salario"],
-  ["fee", "taxa"],
-  ["titleBonus", "rt"],
-  ["weeklyHours", "carga"],
-  ["exclusiveDedication", "de"],
-  ["location", "local"],
-  ["requirementsPage", "pagina"],
-  ["note", "obs"],
-];
-
-export function positionsToText(list: ConcursoPosition[] | null | undefined) {
-  return (list ?? [])
-    .map((p) =>
-      POS_KEYS.filter(([k]) => p[k] != null && p[k] !== "")
-        .map(([k, label]) => `${label}: ${typeof p[k] === "boolean" ? (p[k] ? "sim" : "nao") : String(p[k]).replace(/\s+/g, " ")}`)
-        .join("\n"),
-    )
-    .join("\n---\n");
-}
-
-export function parsePositions(text: string): { list: ConcursoPosition[]; error: string | null } {
-  const list: ConcursoPosition[] = [];
-  for (const block of text.split(/^\s*---\s*$/m)) {
-    const p: Record<string, unknown> = {};
-    for (const line of block.split(/\r?\n/)) {
-      const m = /^\s*([a-zçãé]+)\s*:\s*(.*)$/i.exec(line);
-      if (!m || !m[2].trim()) continue;
-      const key = POS_KEYS.find(([, l]) => l === m[1].toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""))?.[0];
-      if (!key) return { list, error: `Chave desconhecida: “${m[1]}”.` };
-      const v = m[2].trim().slice(0, 1000);
-      if (["vacancies", "weeklyHours", "requirementsPage", "reserveCount"].includes(key)) {
-        const n = Number(v);
-        if (!Number.isInteger(n) || n < 0) return { list, error: `“${m[1]}” deve ser um número inteiro.` };
-        p[key] = n;
-      } else if (key === "reserve" || key === "exclusiveDedication") {
-        if (!/^(sim|n[aã]o)$/i.test(v)) return { list, error: `“${m[1]}” deve ser sim ou nao.` };
-        p[key] = /^sim$/i.test(v);
-      } else if (key === "salaryBase" || key === "fee") {
-        const n = Number(v.replace(/[^\d,.]/g, "").replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
-        if (!Number.isFinite(n)) return { list, error: `“${m[1]}”: valor inválido.` };
-        p[key] = n;
-      } else p[key] = v;
-    }
-    if (Object.keys(p).length) {
-      if (!p.title) return { list, error: "Cada bloco precisa da linha “cargo: …”." };
-      list.push(p as ConcursoPosition);
-    }
-  }
-  return { list: list.slice(0, 60), error: null };
 }
 
 /** Valor do banco -> valor inicial do campo. */
@@ -101,8 +38,6 @@ export function toFormValue(field: FieldDef, value: unknown): FormValue {
       return membersToText(value as CommissionMember[]);
     case "committee":
       return committeeToText(value as CommitteeMember[]);
-    case "positions":
-      return positionsToText(value as ConcursoPosition[]);
     default:
       return String(value);
   }
@@ -233,22 +168,6 @@ export function parseFields(fields: FieldDef[], form: FormData, options: Record<
       case "longtext":
         values[f.name] = empty ? null : str.slice(0, 50_000);
         break;
-      case "decimal": {
-        if (empty) {
-          values[f.name] = null;
-          break;
-        }
-        const n = Number(str.replace(/\.(?=\d{3}(\D|$))/g, "").replace(",", "."));
-        if (!Number.isFinite(n) || n < 0) errors[f.name] = "Informe um valor numérico (ex.: 4967,04).";
-        else values[f.name] = Math.round(n * 100) / 100;
-        break;
-      }
-      case "positions": {
-        const r = parsePositions(str);
-        if (r.error) errors[f.name] = r.error;
-        else values[f.name] = r.list;
-        break;
-      }
       case "textarea":
         values[f.name] = empty ? null : str.slice(0, 10_000);
         break;

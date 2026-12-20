@@ -4,7 +4,7 @@
  */
 import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { calls, concursos, congresses, journals, monitorErrors, monitorRuns, opportunities, researchLines, settings, sources } from "@/db/schema";
+import { calls, congresses, journals, monitorErrors, monitorRuns, opportunities, researchLines, settings, sources } from "@/db/schema";
 import { addDaysIso, todayIso } from "@/lib/dates";
 import { recomputeClassifications, linkIndicatorsToJournal } from "@/lib/classification/service";
 import { notifyTeam } from "@/lib/newsletter/email";
@@ -18,10 +18,6 @@ import { candidateLinks, looksLikeFeed, ojsAnnouncementsUrl, ojsFeedUrls, parseF
 import { FetchError, PoliteFetcher } from "./http";
 import { GENERIC_LINK_RE, OPPORTUNITY_RE, processOpportunityPage } from "./opportunities";
 import { currentSlot, getSchedule } from "./schedule";
-import { processConcursoSource } from "@/lib/concursos/sources";
-import { maintainConcursos } from "@/lib/concursos/maintenance";
-import { watchConcursos } from "@/lib/concursos/watch";
-import { sendConcursoAlerts } from "@/lib/concursos/alerts";
 
 export type RunOptions = {
   trigger: "agendado" | "manual" | "api" | "teste";
@@ -31,8 +27,6 @@ export type RunOptions = {
   /** Fontes ainda não verificadas desde este instante (execução incremental). */
   dueBefore?: Date | null;
   timeBudgetMs?: number | null;
-  /** Reverifica os concursos publicados. Padrão: sim nas execuções completas, não quando há fontes escolhidas. */
-  watchConcursos?: boolean;
   fetcher?: PoliteFetcher;
   useAi?: boolean;
   maxItemsPerSource?: number;
@@ -172,12 +166,6 @@ async function itemsFromSource(source: SourceRow, fetcher: PoliteFetcher, max: n
 
 async function processSource(source: SourceRow, ctx: PipelineContext & { runId: number | null; maxItems: number }) {
   const result = { found: 0, created: 0, updated: 0, errors: 0 };
-  if (source.target === "concursos") {
-    // Concursos: busca mais restrita por fonte (cada item pode exigir o download do edital em PDF)
-    const r = await processConcursoSource(source, { fetcher: ctx.fetcher, runId: ctx.runId, log: ctx.log, maxItems: Math.min(ctx.maxItems, 12), minRelevance: 20 });
-    for (const e of r.errorList) await logError(ctx.runId, source.id, e.url, e.err);
-    return { found: r.found, created: r.created, updated: r.updated, errors: r.errors };
-  }
   if (source.kind === "congress") {
     if (!source.congressId) throw new Error("Fonte de congresso sem congresso vinculado");
     const res = await ctx.fetcher.get(source.url);
@@ -282,11 +270,6 @@ export async function maintenance(runId: number | null) {
     .set({ status: "encerrado", updatedAt: new Date() })
     .where(and(ne(congresses.status, "encerrado"), lt(sql`coalesce(${congresses.endDate}, ${congresses.startDate})`, today)));
   try {
-    await maintainConcursos(runId);
-  } catch (err) {
-    await logError(runId, null, null, err);
-  }
-  try {
     await applyRetention();
   } catch (err) {
     await logError(runId, null, null, err);
@@ -305,13 +288,11 @@ async function notifyAfterRun(runId: number, summary: RunSummary, trigger: RunOp
       .from(sources)
       .where(and(eq(sources.active, true), eq(sources.consecutiveFailures, 3)));
     const [pending] = await db.select({ n: sql<number>`count(*)::int` }).from(calls).where(eq(calls.status, "pendente_revisao"));
-    const [pendingConc] = await db.select({ n: sql<number>`count(*)::int` }).from(concursos).where(eq(concursos.status, "pendente_revisao"));
     if (!summary.itemsNew && !failing.length) return;
     const site = (process.env.SITE_URL || "http://localhost:3000").replace(/\/$/, "");
     const lines = [
       `Execução #${runId} do monitoramento: ${summary.sourcesChecked} fontes verificadas, ${summary.itemsNew} itens novos, ${summary.itemsUpdated} atualizados.`,
       `Chamadas aguardando revisão: ${pending?.n ?? 0} — ${site}/admin/chamadas`,
-      `Concursos aguardando revisão: ${pendingConc?.n ?? 0} — ${site}/admin/concursos`,
       ...(failing.length ? ["", "Fontes com 3 falhas seguidas (verifique se o endereço mudou):", ...failing.map((f) => `- ${f.name}: ${f.err ?? "erro"}`), `${site}/admin/monitoramento`] : []),
     ];
     await notifyTeam(summary.itemsNew ? `${summary.itemsNew} novo(s) item(ns) encontrados pelo monitoramento` : "Fontes com falhas no monitoramento", lines.join("\n"));
@@ -329,36 +310,17 @@ export async function runMonitor(opts: RunOptions): Promise<RunSummary> {
   }
   const started = Date.now();
   const [run] = await db.insert(monitorRuns).values({ trigger: opts.trigger, slot: opts.slot ?? null, triggeredBy: opts.userId ?? null }).returning();
-  let notes: string | null = null;
   const summary: RunSummary = { runId: run.id, status: "executando", sourcesChecked: 0, itemsFound: 0, itemsNew: 0, itemsUpdated: 0, errors: 0 };
   try {
     const fetcher = opts.fetcher ?? new PoliteFetcher();
     const lines = (await db.select().from(researchLines).where(eq(researchLines.active, true))).map((l) => ({ slug: l.slug, keywords: l.keywords }));
     const ctx = { runId: run.id, lines, fetcher, log, useAi: opts.useAi, maxItems: opts.maxItemsPerSource ?? 12 };
 
-    const where = [eq(sources.active, true)];
+    // Fontes de concursos pertencem a outro site e não são consultadas aqui
+    const where = [eq(sources.active, true), ne(sources.target, "concursos")];
     if (opts.sourceIds?.length) where.push(inArray(sources.id, opts.sourceIds));
     if (opts.dueBefore) where.push(or(isNull(sources.lastCheckedAt), lt(sources.lastCheckedAt, opts.dueBefore))!);
     const list = await db.select().from(sources).where(and(...where)).orderBy(sql`${sources.lastCheckedAt} asc nulls first`, asc(sources.id));
-
-    // Reverificação dos concursos publicados. Vem antes das fontes, com parte do tempo reservada, para não ser
-    // prejudicada quando a execução é interrompida pelo limite de duração do servidor.
-    let watchNote: string | null = null;
-    if (opts.watchConcursos ?? !opts.sourceIds?.length) {
-      const w = await watchConcursos({
-        fetcher,
-        runId: run.id,
-        log,
-        budgetMs: opts.timeBudgetMs ? Math.min(80_000, opts.timeBudgetMs * 0.35) : null,
-        maxAgeHours: opts.trigger === "manual" ? 0 : 4,
-        onError: (url, err) => logError(run.id, null, url, err),
-      });
-      summary.itemsUpdated += w.changed;
-      summary.errors += w.errors;
-      if (w.checked) watchNote = `${w.checked} concurso(s) reverificado(s), ${w.changed} com mudança, ${w.errors} sem leitura${w.remaining ? `, ${w.remaining} para a próxima execução` : ""}`;
-      if (watchNote) log(`Reverificação: ${watchNote}`);
-    }
-    notes = watchNote;
 
     let processed = 0;
     for (const source of list) {
@@ -419,14 +381,6 @@ export async function runMonitor(opts: RunOptions): Promise<RunSummary> {
 
     summary.status = summary.remainingSources && summary.remainingSources > 0 ? "parcial" : summary.errors ? "concluida_com_erros" : "concluida";
     await notifyAfterRun(run.id, summary, opts.trigger);
-    if (opts.trigger === "agendado") {
-      try {
-        const a = await sendConcursoAlerts();
-        if (a.sent || a.skipped) log(`Alertas de concursos: ${a.sent} enviado(s)${a.skipped ? ` — ${a.skipped}` : ""}`);
-      } catch (err) {
-        await logError(run.id, null, null, err);
-      }
-    }
   } catch (err) {
     summary.status = "falhou";
     summary.errors++;
@@ -443,7 +397,7 @@ export async function runMonitor(opts: RunOptions): Promise<RunSummary> {
         itemsNew: summary.itemsNew,
         itemsUpdated: summary.itemsUpdated,
         errorsCount: summary.errors,
-        notes: [notes, summary.remainingSources ? `${summary.remainingSources} fonte(s) ficaram para a próxima execução` : null].filter(Boolean).join("; ") || null,
+        notes: summary.remainingSources ? `${summary.remainingSources} fonte(s) ficaram para a próxima execução` : null,
       })
       .where(eq(monitorRuns.id, run.id));
     await releaseLock(owner);
@@ -466,7 +420,7 @@ export async function tick(opts: { timeBudgetMs?: number | null; now?: Date; log
   const [pending] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(sources)
-    .where(and(eq(sources.active, true), or(isNull(sources.lastCheckedAt), lt(sources.lastCheckedAt, slot.startsAt))!));
+    .where(and(eq(sources.active, true), ne(sources.target, "concursos"), or(isNull(sources.lastCheckedAt), lt(sources.lastCheckedAt, slot.startsAt))!));
   const [lastForSlot] = await db.select().from(monitorRuns).where(eq(monitorRuns.slot, slot.slot)).orderBy(desc(monitorRuns.id)).limit(1);
   if (!pending?.n && lastForSlot) return { ...empty, status: "ignorada", skipped: `Horário ${slot.slot} já executado` };
   if (!pending?.n && !lastForSlot) {
