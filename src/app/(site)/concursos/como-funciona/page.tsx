@@ -62,7 +62,7 @@ export default async function ComoFuncionaPage() {
                   <td>{s.name}</td>
                   <td>{(s.kind === "html" && !s.official ? KIND.agregador : KIND[s.kind]) ?? s.kind}</td>
                   <td>
-                    {!s.active ? (s.kind === "search" && !braveKey ? "Inativa (depende de chave de API não configurada)" : "Inativa") : s.consecutiveFailures > 0 ? "Ativa, com falhas recentes" : "Ativa"}
+                    {!s.active ? (s.kind === "search" && !braveKey ? "Inativa (depende de chave de API não configurada)" : /recusa acesso automatizado/.test(s.notes ?? "") ? "Inativa: o site recusa acesso automatizado; acompanhamento manual" : "Inativa") : s.consecutiveFailures > 0 ? "Ativa, com falhas recentes" : "Ativa"}
                   </td>
                   <td>{s.lastSuccessAt ? s.lastSuccessAt.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" }) : <span className="muted">Ainda não consultada</span>}</td>
                 </tr>

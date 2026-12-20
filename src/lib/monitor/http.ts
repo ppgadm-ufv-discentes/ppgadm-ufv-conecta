@@ -101,7 +101,19 @@ export function isAllowedByRobots(rules: RobotsRules, pathWithQuery: string): bo
   return bestAllow >= bestDisallow;
 }
 
+/** Telas de verificação antirrobô: chegam com status 200 e não são o conteúdo pedido. */
+const CHALLENGE_HOST_RE = /(^|\.)(perfdrive\.com|geo\.captcha-delivery\.com|challenges\.cloudflare\.com)$/i;
+const CHALLENGE_BODY_RE = /Radware (Captcha|Bot Manager)|made us think that you are a bot|<title>Just a moment\.\.\.<\/title>|solve this CAPTCHA to request unblock/i;
+
 export class PoliteFetcher {
+  /** Sites que pediram verificação humana nesta execução: não recebem novas requisições. */
+  private challenged = new Set<string>();
+
+  private refuse(origin: string): never {
+    this.challenged.add(origin);
+    throw new FetchError(`A fonte exige verificação humana (tela antirrobô) em ${origin}; não será contornada`, "http", 403);
+  }
+
   private robots = new Map<string, RobotsRules | "allow-all" | "deny-all">();
   private lastHit = new Map<string, number>();
   readonly opts: Required<FetcherOptions>;
@@ -162,6 +174,7 @@ export class PoliteFetcher {
     const u = new URL(url);
     const origin = u.origin;
     let crawlDelayMs = 0;
+    if (this.challenged.has(origin)) this.refuse(origin);
     if (this.opts.respectRobots) {
       const rules = await this.robotsFor(origin);
       if (rules === "deny-all") throw new FetchError(`robots.txt indisponível (erro 5xx) em ${origin}; coleta adiada`, "robots");
@@ -172,6 +185,7 @@ export class PoliteFetcher {
     }
     await this.wait(origin, crawlDelayMs);
     const res = await this.rawFetch(url, headers);
+    if (res.url && CHALLENGE_HOST_RE.test(new URL(res.url).hostname)) this.refuse(origin);
     if (res.status === 401 || res.status === 403) throw new FetchError(`Acesso negado (${res.status}) — a fonte bloqueia acesso automatizado ou exige autenticação; não será contornado`, "http", res.status);
     if (res.status === 429) throw new FetchError(`Limite de requisições atingido (429) em ${origin}; nova tentativa na próxima execução`, "http", 429);
     return res;
@@ -195,6 +209,7 @@ export class PoliteFetcher {
     const buf = await res.arrayBuffer();
     if (buf.byteLength > this.opts.maxBytes) throw new FetchError(`Resposta muito grande (${buf.byteLength} bytes) em ${url}`, "tamanho");
     const body = decodeBody(new Uint8Array(buf), base.contentType);
+    if (body.length < 40_000 && CHALLENGE_BODY_RE.test(body)) this.refuse(new URL(url).origin);
     return { ...base, body, notModified: false };
   }
 
