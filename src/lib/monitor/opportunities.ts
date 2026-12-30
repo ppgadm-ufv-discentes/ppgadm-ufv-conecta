@@ -50,7 +50,7 @@ export async function processOpportunityPage(
   const title = (hint.length >= 15 ? hint : page.title || hint) || "Oportunidade";
   if (GENERIC_LINK_RE.test(title)) return { created: false, updated: false };
   const body = page.mainText || page.text;
-  const d = analyzeDeadlines(body);
+  const d = analyzeDeadlines(body, { registrationPeriod: true });
   const fingerprint = sha1(normalizeUrl(pageUrl));
   const international = /(international|internacional|exterior|abroad|sandu[ií]che|interc[aâ]mbio|mobilidade internacional)/i.test(title + " " + body.slice(0, 2000));
   const [existing] = await db.select().from(opportunities).where(eq(opportunities.fingerprint, fingerprint));

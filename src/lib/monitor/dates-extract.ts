@@ -121,8 +121,12 @@ function snippetAround(text: string, index: number, length: number, before = 90,
   return (s > 0 ? "…" : "") + text.slice(s, e).replace(/\s+/g, " ").trim() + (e < text.length ? "…" : "");
 }
 
-/** Analisa o texto de uma chamada e identifica prazo final, abertura e ano de publicação. */
-export function analyzeDeadlines(text: string, opts: { preferMonthFirst?: boolean } = {}): DeadlineAnalysis {
+/**
+ * Analisa o texto de uma chamada e identifica prazo final, abertura e ano de publicação.
+ * `registrationPeriod`: em editais, "Inscrições: X a Y" (formato do CNPq) define abertura e prazo. Fica desligado
+ * em chamadas de periódicos e congressos, onde "inscrições" costuma ser a inscrição de participantes.
+ */
+export function analyzeDeadlines(text: string, opts: { preferMonthFirst?: boolean; registrationPeriod?: boolean } = {}): DeadlineAnalysis {
   const folded = fold(text);
   const dates = findDates(text, opts);
   const candidates: DeadlineAnalysis["candidates"] = [];
@@ -158,6 +162,12 @@ export function analyzeDeadlines(text: string, opts: { preferMonthFirst?: boolea
     const between = folded.slice(a.index + a.length, b.index);
     if (/^\s*(a|ate|to|until|-|–|—|al|hasta)\s*(o dia\s*)?$/.test(between)) {
       const lead = folded.slice(Math.max(0, a.index - 120), a.index);
+      if (opts.registrationPeriod && b.iso >= a.iso && /\binscric(?:ao|oes)(?:\s+(?:abertas|prorrogadas))?\s*:?\s*(?:de\s+|do dia\s+)?$/.test(lead)) {
+        const snippet = snippetAround(text, a.index, b.index + b.length - a.index);
+        opening = { iso: a.iso, snippet };
+        candidates.push({ iso: b.iso, score: 5, snippet, extended: false, abstractOnly: false });
+        continue;
+      }
       if (/(submiss|envio|recebimento|submission|recepcion|periodo|period)/.test(lead) && !NOT_DEADLINE.some((k) => lead.slice(-50).includes(k))) {
         if (!opening) opening = { iso: a.iso, snippet: snippetAround(text, a.index, a.length) };
         if (!candidates.some((c) => c.iso === b.iso)) candidates.push({ iso: b.iso, score: 3, snippet: snippetAround(text, a.index, b.index + b.length - a.index), extended: false, abstractOnly: false });

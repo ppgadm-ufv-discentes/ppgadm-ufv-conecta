@@ -34,6 +34,17 @@ describe("datas", () => {
     expect(a.deadline).toBe("2027-04-30");
   });
 
+  it("editais: lê \"Inscrições: data a data\" (formato do CNPq)", () => {
+    const texto = "Chamada Inscrições: 04/12/2026 a 03/03/2027 ANEXO I - Modelo. Cronograma Retificado";
+    const a = analyzeDeadlines(texto, { registrationPeriod: true });
+    expect(a.opening).toBe("2026-12-04");
+    expect(a.deadline).toBe("2027-03-03");
+    expect(a.ambiguous).toBe(false);
+    // Em congressos e periódicos, "inscrições" pode ser a de participantes: não vira prazo de submissão
+    expect(analyzeDeadlines(texto).deadline).toBeNull();
+    expect(analyzeDeadlines("Inscrições: 13/03/2027 a 04/12/2026", { registrationPeriod: true }).deadline).toBeNull();
+  });
+
   it("prorrogação prevalece sobre o prazo original", () => {
     const a = analyzeDeadlines("Deadline: March 15, 2027. Extended deadline: April 10, 2027.");
     expect(a.deadline).toBe("2027-04-10");
