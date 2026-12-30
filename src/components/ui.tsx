@@ -114,10 +114,10 @@ export function V({ value, fallback = "Não informado" }: { value: ReactNode; fa
   return <>{value}</>;
 }
 
-export function Ext({ href, children }: { href: string | null | undefined; children?: ReactNode }) {
+export function Ext({ href, children, className }: { href: string | null | undefined; children?: ReactNode; className?: string }) {
   if (!href) return <span className="muted">Não informado</span>;
   return (
-    <a href={href} rel="noopener noreferrer" target="_blank">
+    <a href={href} className={className} rel="noopener noreferrer" target="_blank">
       {children ?? href}
       <span className="visually-hidden"> (abre em nova aba)</span>
     </a>

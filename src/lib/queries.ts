@@ -431,7 +431,7 @@ export async function listGroups() {
 }
 
 export async function listLabs() {
-  return db.select().from(labs).orderBy(asc(labs.name));
+  return db.select().from(labs).orderBy(asc(labs.id));
 }
 
 export async function getNews(slug: string) {
